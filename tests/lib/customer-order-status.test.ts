@@ -10,12 +10,10 @@ describe('customer-visible order status', () => {
     'IN_CLEANING',
     'SCHEDULED',
     'IN_PROGRESS',
+    'OUT_FOR_DELIVERY',
   ])('groups internal status %s as in progress', (status) =>
     expect(getCustomerOrderStatus(status, 'LAUNDRY')).toBe('IN_PROGRESS')
   );
-  it('only says on the way for an order out for delivery', () => {
-    expect(getCustomerOrderStatus('OUT_FOR_DELIVERY')).toBe('ON_THE_WAY');
-  });
   it('does not claim a completed fumigation was delivered', () => {
     expect(getCustomerOrderStatus('COMPLETED', 'LAUNDRY')).toBe('DELIVERED');
     expect(getCustomerOrderStatus('COMPLETED', 'FUMIGATION')).toBe('COMPLETED');

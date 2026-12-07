@@ -1,5 +1,5 @@
 export type CustomerOrderStatus =
-  'IN_PROGRESS' | 'ON_THE_WAY' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED' | 'UNKNOWN';
+  'IN_PROGRESS' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED' | 'UNKNOWN';
 
 /** Customer-facing grouping only; never changes the stored operational status. */
 export function getCustomerOrderStatus(status: string, serviceType?: string): CustomerOrderStatus {
@@ -11,9 +11,8 @@ export function getCustomerOrderStatus(status: string, serviceType?: string): Cu
     case 'IN_CLEANING':
     case 'SCHEDULED':
     case 'IN_PROGRESS':
-      return 'IN_PROGRESS';
     case 'OUT_FOR_DELIVERY':
-      return 'ON_THE_WAY';
+      return 'IN_PROGRESS';
     case 'DELIVERED':
       return 'DELIVERED';
     case 'COMPLETED':
@@ -28,7 +27,6 @@ export function getCustomerOrderStatus(status: string, serviceType?: string): Cu
 
 export const CUSTOMER_ORDER_STATUS_LABELS: Record<CustomerOrderStatus, string> = {
   IN_PROGRESS: 'In progress',
-  ON_THE_WAY: 'On the way',
   DELIVERED: 'Delivered',
   COMPLETED: 'Completed',
   CANCELLED: 'Cancelled',

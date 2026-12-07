@@ -86,9 +86,7 @@ export default function CustomerOrdersPage() {
     if (statusFilter !== 'ALL') {
       filtered = filtered.filter((order) => {
         const category = getCustomerOrderStatus(order.status, order.serviceType);
-        return statusFilter === 'FINISHED'
-          ? category === 'DELIVERED' || category === 'COMPLETED'
-          : category === statusFilter;
+        return category === statusFilter;
       });
     }
 
@@ -180,8 +178,7 @@ export default function CustomerOrdersPage() {
               options={[
                 { value: 'ALL', label: 'All statuses' },
                 { value: 'IN_PROGRESS', label: 'In progress' },
-                { value: 'ON_THE_WAY', label: 'On the way' },
-                { value: 'FINISHED', label: 'Delivered / Completed' },
+                { value: 'DELIVERED', label: 'Delivered' },
                 { value: 'CANCELLED', label: 'Cancelled' },
               ]}
             />
