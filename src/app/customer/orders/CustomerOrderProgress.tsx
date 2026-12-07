@@ -1,5 +1,5 @@
 import React from 'react';
-import { ClipboardCheck, Sparkles, Check } from 'lucide-react';
+import { ClipboardCheck, WashingMachine, ShieldCheck, Check } from 'lucide-react';
 import CustomerOrderStatusBadge from '@/components/ui/CustomerOrderStatusBadge';
 import { getCustomerOrderStatus } from '@/lib/customer-order-status';
 
@@ -18,7 +18,10 @@ export default function CustomerOrderProgress({
   const current = ['PENDING', 'PAID_UNASSIGNED'].includes(status.toUpperCase()) ? 0 : 1;
   const stages = [
     { label: 'Order placed', icon: ClipboardCheck },
-    { label: 'In progress', icon: Sparkles },
+    {
+      label: 'In progress',
+      icon: serviceType.toUpperCase() === 'FUMIGATION' ? ShieldCheck : WashingMachine,
+    },
     { label: serviceType.toUpperCase() === 'FUMIGATION' ? 'Completed' : 'Delivered', icon: Check },
   ];
 
