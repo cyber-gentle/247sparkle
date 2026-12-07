@@ -11,7 +11,6 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
-  MapPin,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -32,13 +31,6 @@ const NAV_ITEMS = [
     badge: null,
   },
   { id: 'nav-orders', label: 'My Orders', icon: Package, href: '/customer/orders', badge: null },
-  {
-    id: 'nav-track',
-    label: 'Track Order',
-    icon: MapPin,
-    href: '/customer/orders',
-    badge: null,
-  },
   {
     id: 'nav-certificates',
     label: 'Certificates',
