@@ -235,7 +235,7 @@ export default function CustomerProfilePage() {
             <ArrowLeft size={20} />
           </Link>
           <AppLogo size={32} src="/images/logo.jpeg" />
-          <h1 className="text-xl font-bold text-[#1A0A5E]">My Profile</h1>
+          <h1 className="text-xl font-bold text-[#1A0A5E]">Profile</h1>
         </div>
       </header>
 
