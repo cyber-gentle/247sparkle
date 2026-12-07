@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import StatusBadge, { OrderStatus } from '@/components/ui/StatusBadge';
 import ServiceBadge, { ServiceType } from '@/components/ui/ServiceBadge';
-import { Eye, RotateCcw, Download, ChevronRight, Loader } from 'lucide-react';
+import { ChevronRight, Loader } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
 
@@ -117,9 +117,6 @@ export default function RecentOrdersTable() {
                 <th className="text-left px-4 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wide">
                   Status
                 </th>
-                <th className="text-right px-5 py-3 text-[11px] font-semibold text-gray-400 uppercase tracking-wide">
-                  Actions
-                </th>
               </tr>
             </thead>
             <tbody>
@@ -133,9 +130,13 @@ export default function RecentOrdersTable() {
                   }`}
                 >
                   <td className="px-5 py-3.5">
-                    <span className="text-xs font-bold text-[#1A0A5E] font-mono-nums">
+                    <Link
+                      href={`/customer/orders/${order.id}`}
+                      aria-label={`View details for order ${order.orderNumber}`}
+                      className="text-xs font-bold text-[#1A0A5E] font-mono-nums underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A0A5E]"
+                    >
                       {order.orderNumber}
-                    </span>
+                    </Link>
                   </td>
                   <td className="px-4 py-3.5">
                     <ServiceBadge service={order.service} />
@@ -155,29 +156,6 @@ export default function RecentOrdersTable() {
                   </td>
                   <td className="px-4 py-3.5">
                     <StatusBadge status={order.status} size="sm" />
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <div
-                      className={`flex items-center justify-end gap-1 transition-opacity ${
-                        hoveredRow === order.id ? 'opacity-100' : 'opacity-0'
-                      }`}
-                    >
-                      <Link
-                        href={`/customer/orders/${order.id}`}
-                        className="p-1.5 rounded-lg hover:bg-[#1A0A5E]/10 text-[#1A0A5E] transition-colors"
-                        title="View order details"
-                      >
-                        <Eye size={14} />
-                      </Link>
-                      {(order.status === 'delivered' || order.status === 'completed') && (
-                        <button
-                          className="p-1.5 rounded-lg hover:bg-[#F5C200]/20 text-[#F5C200] transition-colors"
-                          title="Reorder this service"
-                        >
-                          <RotateCcw size={14} />
-                        </button>
-                      )}
-                    </div>
                   </td>
                 </tr>
               ))}
