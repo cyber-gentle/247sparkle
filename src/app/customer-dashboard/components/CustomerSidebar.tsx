@@ -38,7 +38,7 @@ const NAV_ITEMS = [
     href: '/customer/certificates',
     badge: null,
   },
-  { id: 'nav-profile', label: 'My Profile', icon: User, href: '/customer/profile', badge: null },
+  { id: 'nav-profile', label: 'Profile', icon: User, href: '/customer/profile', badge: null },
 ];
 
 interface CustomerSidebarProps {
