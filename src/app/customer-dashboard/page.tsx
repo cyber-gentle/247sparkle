@@ -93,7 +93,11 @@ export default function CustomerDashboardPage() {
             sidebarCollapsed ? 'lg:left-16' : 'lg:left-44'
           }`}
         >
-          <CustomerTopbar sidebarCollapsed={sidebarCollapsed} customerName={customer?.fullName} />
+          <CustomerTopbar
+            sidebarCollapsed={sidebarCollapsed}
+            customerName={customer?.fullName}
+            isLoading={isLoading}
+          />
         </div>
 
         {/* Page Content */}
