@@ -4,15 +4,16 @@ import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { initializePayment, verifyPayment } from '@/lib/paystack';
 import { confirmOrderPayment } from '@/lib/payments';
+import { randomUUID } from 'node:crypto';
+import { paymentCallbackUrl } from '@/lib/payment-callback';
 
 /**
  * POST /api/orders/[id]/pay — (re-)initialize Paystack payment for an order.
  *
- * Covers the two dead ends the 202 path used to create: orders whose initial
- * payment initialization failed (no reference stored), and orders the customer
- * abandoned at checkout (reference stored, never paid). A fresh transaction is
- * initialized at the stored server-side total, the new reference replaces the
- * old one, and the authorization URL is returned for the client to redirect to.
+ * For legacy orders with no reference, atomically reserve one before asking
+ * Paystack to initialize checkout. Existing references are never replaced:
+ * ambiguous or abandoned checkouts require support review until an attempt
+ * ledger and safe retry workflow are available.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const limited = await rateLimitRequest(request, 'order-mutation', RATE_LIMIT_POLICIES.mutation);
@@ -61,27 +62,48 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (order.paystackReference) {
       try {
         const previous = await verifyPayment(order.paystackReference);
-        if (previous.data.status === 'success') {
-          await confirmOrderPayment(order, {
+        if (previous.status && previous.data.status === 'success') {
+          const confirmed = await confirmOrderPayment(order, {
             reference: order.paystackReference,
             amount: previous.data.amount,
             currency: previous.data.currency,
             status: previous.data.status,
           });
+          if (!confirmed.ok) {
+            return NextResponse.json(
+              { error: 'Payment needs manual review. Contact support.' },
+              { status: 409 }
+            );
+          }
           return NextResponse.json({ error: 'Order is already paid' }, { status: 409 });
         }
+        // A previous checkout may still complete after a new one starts.
+        // Do not replace its reference without an attempt ledger.
+        return NextResponse.json(
+          { error: 'An existing payment requires review. Contact support before retrying.' },
+          { status: 409 }
+        );
       } catch {
-        // Reference unknown to Paystack (or transient provider error) —
-        // safe to start a fresh transaction below.
+        return NextResponse.json(
+          { error: 'Unable to verify the existing payment. Please try again later.' },
+          { status: 503 }
+        );
       }
     }
 
-    const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
-    const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
-    const dynamicBase = forwardedHost
-      ? `${forwardedProto}://${forwardedHost.split(',')[0].trim()}`
-      : process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || request.nextUrl.origin;
-    const callbackUrl = `${dynamicBase}/customer/orders/${order.id}?payment=return`;
+    const paymentReference = `sparkle_${randomUUID().replace(/-/g, '')}`;
+    const claimed = await prisma.order.updateMany({
+      where: { id: order.id, paystackReference: null, paymentStatus: 'UNPAID' },
+      data: { paystackReference: paymentReference },
+    });
+    if (claimed.count !== 1) {
+      return NextResponse.json(
+        { error: 'Another payment attempt is already in progress.' },
+        { status: 409 }
+      );
+    }
+
+    const callbackUrl = paymentCallbackUrl(request, order.id);
     const paystackResponse = await initializePayment(
       order.customer.user.email,
       order.totalKobo,
@@ -89,13 +111,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         orderId: order.id,
         customerId: order.customerId,
       },
-      callbackUrl
+      callbackUrl,
+      paymentReference
     );
-
-    await prisma.order.update({
-      where: { id: order.id },
-      data: { paystackReference: paystackResponse.data.reference },
-    });
+    if (!paystackResponse.status || paystackResponse.data.reference !== paymentReference) {
+      throw new Error('Paystack returned an unexpected payment reference');
+    }
 
     return NextResponse.json(
       {

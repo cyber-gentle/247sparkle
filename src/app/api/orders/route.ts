@@ -5,6 +5,8 @@ import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { koboToNaira, nairaToKobo } from '@/lib/money';
 import { initializePayment } from '@/lib/paystack';
+import { randomUUID } from 'node:crypto';
+import { paymentCallbackUrl } from '@/lib/payment-callback';
 
 const createOrderSchema = z.object({
   serviceType: z.enum(['LAUNDRY', 'HOME_CLEANING', 'OFFICE_CLEANING', 'FUMIGATION']),
@@ -151,13 +153,16 @@ export async function POST(request: NextRequest) {
     const pickupOption = isFumigation ? 'ON_SITE' : validatedData.pickupOption;
     const propertyAddress = validatedData.deliveryAddress || validatedData.pickupAddress;
 
-    // Create order
+    // Persist the provider reference before making the external request, so
+    // even an uncertain initialization remains identifiable and reconcilable.
+    const paymentReference = `sparkle_${randomUUID().replace(/-/g, '')}`;
     const order = await prisma.order.create({
       data: {
         customerId: customer.id,
         serviceType: validatedData.serviceType,
         status: 'PENDING',
         paymentStatus: 'UNPAID',
+        paystackReference: paymentReference,
         pickupOption,
         pickupAddress: isFumigation ? propertyAddress : validatedData.pickupAddress,
         deliveryAddress: isFumigation ? propertyAddress : validatedData.deliveryAddress,
@@ -176,12 +181,7 @@ export async function POST(request: NextRequest) {
 
     // Initialize Paystack payment. The callback_url brings the customer's
     // browser back to their order page, which verifies the payment via
-    const forwardedHost = request.headers.get('x-forwarded-host') || request.headers.get('host');
-    const forwardedProto = request.headers.get('x-forwarded-proto') || 'https';
-    const dynamicBase = forwardedHost
-      ? `${forwardedProto}://${forwardedHost.split(',')[0].trim()}`
-      : process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') || request.nextUrl.origin;
-    const callbackUrl = `${dynamicBase}/customer/orders/${order.id}?payment=return`;
+    const callbackUrl = paymentCallbackUrl(request, order.id);
     try {
       const paystackResponse = await initializePayment(
         user.email,
@@ -190,16 +190,12 @@ export async function POST(request: NextRequest) {
           orderId: order.id,
           customerId: customer.id,
         },
-        callbackUrl
+        callbackUrl,
+        paymentReference
       );
-
-      // Update order with Paystack reference
-      await prisma.order.update({
-        where: { id: order.id },
-        data: {
-          paystackReference: paystackResponse.data.reference,
-        },
-      });
+      if (!paystackResponse.status || paystackResponse.data.reference !== paymentReference) {
+        throw new Error('Paystack returned an unexpected payment reference');
+      }
 
       return NextResponse.json(
         {
@@ -224,7 +220,8 @@ export async function POST(request: NextRequest) {
             id: order.id,
             totalAmount: order.totalAmount,
           },
-          error: 'Payment initialization failed. You can retry payment from the order page.',
+          error:
+            'Payment initialization could not be confirmed. Please contact support before retrying.',
         },
         { status: 202 }
       );

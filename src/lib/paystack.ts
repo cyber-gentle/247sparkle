@@ -69,7 +69,8 @@ export async function initializePayment(
   email: string,
   amountKobo: number,
   metadata?: Record<string, any>,
-  callbackUrl?: string
+  callbackUrl?: string,
+  reference?: string
 ): Promise<InitializePaymentResponse> {
   if (!Number.isSafeInteger(amountKobo) || amountKobo <= 0) {
     throw new Error('Payment amount must be a positive integer kobo value');
@@ -81,6 +82,7 @@ export async function initializePayment(
       amount: amountKobo,
       metadata: metadata || {},
       ...(callbackUrl ? { callback_url: callbackUrl } : {}),
+      ...(reference ? { reference } : {}),
     });
     return response.data;
   } catch (error: any) {
