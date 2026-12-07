@@ -568,26 +568,28 @@ export default function PartnerDashboardPage() {
                           setView('orders');
                           openOrder(order.id);
                         }}
-                        className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-slate-50"
+                        className="w-full px-4 py-2.5 text-left transition hover:bg-slate-50"
                       >
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-slate-800">
-                            {formatOrderNumber(order.id)} · {order.customer.name}
-                          </p>
+                        <p className="truncate text-sm font-semibold text-slate-800">
+                          {formatOrderNumber(order.id)} · {order.customer.name}
+                        </p>
+                        <div className="mt-0.5 flex items-center justify-between gap-2">
                           <p className="truncate text-xs text-slate-500">
                             {order.itemCount} item{order.itemCount === 1 ? '' : 's'} ·{' '}
                             {order.status.replace(/_/g, ' ').toLowerCase()}
                           </p>
+                          <span
+                            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              order.status === 'PICKED_UP' && !order.partnerAcceptedAt
+                                ? 'bg-[#1A0A5E] text-white'
+                                : (ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700')
+                            }`}
+                          >
+                            {order.status === 'PICKED_UP' && !order.partnerAcceptedAt
+                              ? 'Needs your answer'
+                              : 'In progress'}
+                          </span>
                         </div>
-                        <span
-                          className={`ml-1 shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
-                          }`}
-                        >
-                          {order.status === 'PICKED_UP' && !order.partnerAcceptedAt
-                            ? 'Needs your answer'
-                            : 'In progress'}
-                        </span>
                       </button>
                     </li>
                   ))}
