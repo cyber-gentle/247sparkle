@@ -6,11 +6,11 @@ import CustomerSidebar from './components/CustomerSidebar';
 import CustomerTopbar from './components/CustomerTopbar';
 import { CustomerMobileNav } from '@/components/portal/CustomerMobileNav';
 import CustomerKPICards from './components/CustomerKPICards';
+import CustomerWelcomeBanner from './components/CustomerWelcomeBanner';
 import ActiveOrderTracker from './components/ActiveOrderTracker';
 import RecentOrdersTable from './components/RecentOrdersTable';
 import QuickActions from './components/QuickActions';
 import CertificatesWidget from './components/CertificatesWidget';
-import { Loader } from 'lucide-react';
 
 interface CustomerProfile {
   id: string;
@@ -73,10 +73,6 @@ export default function CustomerDashboardPage() {
   );
 
   const completedOrders = orders.filter((o) => o.status === 'COMPLETED');
-
-  const totalSpent = orders
-    .filter((o) => o.paymentStatus === 'PAID')
-    .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
 
   const mostActiveOrder = activeOrders[0] || null;
 
@@ -160,13 +156,15 @@ export default function CustomerDashboardPage() {
             </div>
           ) : (
             <>
+              <div className="mb-4 sm:mb-6">
+                <CustomerWelcomeBanner />
+              </div>
               {/* KPI Cards */}
               <div className="mb-6">
                 <CustomerKPICards
                   totalOrders={totalOrders}
                   activeOrders={activeOrders.length}
                   completedOrders={completedOrders.length}
-                  totalSpent={totalSpent}
                   isLoading={isLoading}
                 />
               </div>
@@ -175,8 +173,8 @@ export default function CustomerDashboardPage() {
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
                 {/* Active Tracker + Recent Orders — Left 2 cols */}
                 <div className="xl:col-span-2 space-y-6">
-                  <ActiveOrderTracker order={mostActiveOrder} isLoading={isLoading} />
                   <RecentOrdersTable />
+                  <ActiveOrderTracker order={mostActiveOrder} isLoading={isLoading} />
                 </div>
 
                 {/* Right Column */}

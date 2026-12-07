@@ -1,11 +1,10 @@
 import React from 'react';
-import { Package, Clock, CheckCircle2, TrendingUp, Loader } from 'lucide-react';
+import { Package, Clock, CheckCircle2 } from 'lucide-react';
 
 interface CustomerKPICardsProps {
   totalOrders?: number;
   activeOrders?: number;
   completedOrders?: number;
-  totalSpent?: number;
   isLoading?: boolean;
 }
 
@@ -13,83 +12,46 @@ export default function CustomerKPICards({
   totalOrders = 0,
   activeOrders = 0,
   completedOrders = 0,
-  totalSpent = 0,
   isLoading = false,
 }: CustomerKPICardsProps) {
-  const completionRate = totalOrders > 0 ? Math.round((completedOrders / totalOrders) * 100) : 0;
-
-  const kpis = [
+  const cards = [
     {
-      id: 'kpi-total',
-      label: 'Total Orders',
-      value: isLoading ? '...' : String(totalOrders),
-      sub: totalOrders === 0 ? 'No orders placed yet' : 'Lifetime orders',
+      label: 'Total orders',
+      value: totalOrders,
       icon: Package,
-      iconBg: 'bg-[#1A0A5E]/10',
-      iconColor: 'text-[#1A0A5E]',
-      trend: null,
+      color: 'bg-[#1A0A5E]/10 text-[#1A0A5E]',
     },
     {
-      id: 'kpi-active',
-      label: 'Active Orders',
-      value: isLoading ? '...' : String(activeOrders),
-      sub: activeOrders > 0 ? `${activeOrders} currently in progress` : 'No active orders',
+      label: 'In progress',
+      value: activeOrders,
       icon: Clock,
-      iconBg: 'bg-amber-50',
-      iconColor: 'text-amber-600',
-      trend: activeOrders > 0 ? 'alert' : null,
+      color: 'bg-[#F5C200]/20 text-[#715700]',
     },
     {
-      id: 'kpi-completed',
-      label: 'Completed Orders',
-      value: isLoading ? '...' : String(completedOrders),
-      sub: totalOrders > 0 ? `${completionRate}% fulfillment rate` : 'None completed yet',
+      label: 'Completed',
+      value: completedOrders,
       icon: CheckCircle2,
-      iconBg: 'bg-green-50',
-      iconColor: 'text-green-600',
-      trend: completedOrders > 0 ? 'positive' : null,
-    },
-    {
-      id: 'kpi-spent',
-      label: 'Total Spent',
-      value: isLoading ? '...' : `₦${totalSpent.toLocaleString()}`,
-      sub: 'All paid services',
-      icon: TrendingUp,
-      iconBg: 'bg-[#CC0000]/10',
-      iconColor: 'text-[#CC0000]',
-      trend: null,
+      color: 'bg-emerald-50 text-emerald-700',
     },
   ];
-
   return (
-    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-      {kpis.map((kpi) => {
-        const Icon = kpi.icon;
-        return (
-          <div
-            key={kpi.id}
-            className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-sm"
-          >
-            <div className="flex items-start justify-between mb-3">
-              <div
-                className={`w-10 h-10 rounded-xl ${kpi.iconBg} flex items-center justify-center`}
-              >
-                <Icon size={18} className={kpi.iconColor} />
-              </div>
-              {kpi.trend === 'alert' && (
-                <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded-full">
-                  Active
-                </span>
-              )}
-            </div>
-            <div className="break-words text-xl sm:text-2xl font-extrabold text-[#1A0A5E] tabular-nums mb-1">
-              {kpi.value}
-            </div>
-            <div className="text-xs font-semibold text-gray-500 mb-0.5">{kpi.label}</div>
-            <div className="text-[11px] text-gray-400">{kpi.sub}</div>
+    <div className="grid grid-cols-3 gap-2 sm:gap-4">
+      {cards.map(({ label, value, icon: Icon, color }) => (
+        <div
+          key={label}
+          className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-5"
+        >
+          <div className={`mb-3 flex h-9 w-9 items-center justify-center rounded-xl ${color}`}>
+            <Icon size={18} aria-hidden="true" />
           </div>
-        );
-      })}
+          <div className="text-xl font-extrabold tabular-nums text-[#1A0A5E] sm:text-2xl">
+            {isLoading ? '–' : value}
+          </div>
+          <div className="mt-1 text-[11px] font-medium leading-tight text-slate-600 sm:text-sm">
+            {label}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
