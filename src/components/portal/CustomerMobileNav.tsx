@@ -41,6 +41,7 @@ export function CustomerMobileNav() {
 
 export function CustomerMobileAccountActions() {
   const router = useRouter();
+  const pathname = usePathname();
   async function signOut() {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' });
@@ -53,13 +54,15 @@ export function CustomerMobileAccountActions() {
   }
   return (
     <div className="flex items-center gap-1 lg:hidden">
-      <Link
-        href="/customer/profile"
-        aria-label="Profile"
-        className="flex h-11 w-11 items-center justify-center rounded-lg text-[#1A0A5E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A0A5E]"
-      >
-        <UserRound size={20} aria-hidden="true" />
-      </Link>
+      {pathname !== '/customer/profile' && !pathname.startsWith('/customer/profile/') && (
+        <Link
+          href="/customer/profile"
+          aria-label="Profile"
+          className="flex h-11 w-11 items-center justify-center rounded-lg text-[#1A0A5E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A0A5E]"
+        >
+          <UserRound size={20} aria-hidden="true" />
+        </Link>
+      )}
       <button
         type="button"
         onClick={signOut}
