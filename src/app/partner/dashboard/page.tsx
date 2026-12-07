@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import {
   Clock,
   ShieldAlert,
-  CheckCircle,
   User,
   ArrowRight,
   Power,
@@ -170,42 +169,61 @@ export default function PartnerDashboardPage() {
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-purple-50">
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center gap-4">
-          <AppLogo size={32} src="/images/logo.jpeg" />
-          <div className="flex-1">
-            <h1 className="text-xl font-bold text-[#1A0A5E]">
+      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3 sm:px-6 sm:py-4">
+          <div className="shrink-0">
+            <AppLogo size={40} src="/images/logo.jpeg" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
+              Partner workspace
+            </p>
+            <h1
+              className="truncate text-base font-bold text-[#1A0A5E] sm:text-lg"
+              title={partner?.businessName}
+            >
               {partner?.businessName ?? 'Partner Dashboard'}
             </h1>
-            <p className="text-xs text-gray-500">{partner?.ownerName}</p>
           </div>
-          <span
-            className={`text-xs font-bold px-3 py-1 rounded-full ${
-              isApproved
-                ? 'bg-green-100 text-green-700'
-                : isSuspended
-                  ? 'bg-red-100 text-red-700'
-                  : 'bg-amber-100 text-amber-700'
-            }`}
-          >
-            {partner?.approvalStatus ?? 'PENDING'}
-          </span>
           <Link
             href="/partner/profile"
-            className="text-sm font-semibold text-[#1A0A5E] hover:underline flex items-center gap-1"
+            aria-label="Business profile"
+            title="Business profile"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-[#1A0A5E] transition hover:bg-slate-50 sm:w-auto sm:gap-2 sm:px-3"
           >
-            <User size={16} /> Profile
+            <User size={18} aria-hidden="true" />
+            <span className="hidden text-sm font-semibold sm:inline">Profile</span>
           </Link>
           <button
             onClick={handleLogout}
-            className="text-sm font-semibold text-red-600 hover:underline flex items-center gap-1"
+            aria-label="Sign out"
+            title="Sign out"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-red-50 hover:text-red-600 sm:w-auto sm:gap-2 sm:px-3"
           >
-            <LogOut size={16} /> Sign Out
+            <LogOut size={18} aria-hidden="true" />
+            <span className="hidden text-sm font-semibold sm:inline">Sign out</span>
           </button>
         </div>
       </header>
 
-      <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+      <div className="mx-auto max-w-5xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#8b779f]">
+              Your workspace
+            </p>
+            <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#1A0A5E] sm:text-3xl">
+              Partner dashboard
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">Manage your business and incoming orders.</p>
+          </div>
+          <span
+            className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold ${isApproved ? 'bg-emerald-50 text-emerald-700' : isSuspended ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}
+          >
+            <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+            {isApproved ? 'Approved' : isSuspended ? 'Suspended' : 'Pending approval'}
+          </span>
+        </div>
         {/* Approval banners */}
         {!isApproved && !isSuspended && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-4">
@@ -236,25 +254,12 @@ export default function PartnerDashboardPage() {
           </div>
         )}
 
-        {isApproved && (
-          <div className="rounded-2xl border border-green-200 bg-green-50 p-5 flex items-start gap-4">
-            <CheckCircle size={22} className="text-green-500 flex-shrink-0 mt-0.5" />
-            <div>
-              <p className="font-bold text-green-900">Account Approved</p>
-              <p className="text-sm text-green-800 mt-1">
-                Your account is active. Keep your profile and bank details up to date to receive
-                payouts.
-              </p>
-            </div>
-          </div>
-        )}
-
         {/* Workload toggle */}
         <div
-          className={`bg-white rounded-2xl border p-6 shadow-sm ${!isApproved ? 'opacity-60 border-gray-100' : 'border-gray-200'}`}
+          className={`bg-white rounded-2xl border p-4 sm:p-6 shadow-sm ${!isApproved ? 'opacity-60 border-gray-100' : 'border-gray-200'}`}
         >
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
               <h2 className="text-lg font-bold text-[#1A0A5E] flex items-center gap-2">
                 <Power size={20} />
                 Workload Status
@@ -269,8 +274,11 @@ export default function PartnerDashboardPage() {
             </div>
             <button
               onClick={toggleWorkload}
+              role="switch"
+              aria-label="Accepting new orders"
+              aria-checked={partner?.workloadStatus === 'AVAILABLE' && isApproved}
               disabled={isTogglingWorkload || !isApproved}
-              className={`relative inline-flex h-8 w-16 items-center rounded-full transition ${
+              className={`relative inline-flex h-8 w-16 shrink-0 items-center rounded-full transition ${
                 partner?.workloadStatus === 'AVAILABLE' && isApproved
                   ? 'bg-green-500'
                   : 'bg-gray-300'
@@ -288,10 +296,10 @@ export default function PartnerDashboardPage() {
         </div>
 
         {/* Quick actions */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Link
             href="/partner/profile"
-            className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm hover:shadow-md transition flex items-center justify-between group"
+            className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-6 shadow-sm hover:shadow-md transition flex items-center justify-between group"
           >
             <div>
               <p className="font-bold text-[#1A0A5E]">Business Profile</p>
@@ -302,18 +310,20 @@ export default function PartnerDashboardPage() {
             <ArrowRight size={20} className="text-gray-400 group-hover:text-[#1A0A5E] transition" />
           </Link>
 
-          <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm">
-            <p className="font-bold text-[#1A0A5E]">Total Amount This Month</p>
-            <p className="text-2xl font-bold text-gray-900 mt-1">
+          <div className="bg-[#1A0A5E] rounded-2xl border border-[#1A0A5E] p-4 sm:p-6 shadow-sm">
+            <p className="text-sm font-semibold text-white/75">Estimated share this month</p>
+            <p className="text-2xl font-bold text-white mt-1">
               ₦{revenueThisMonth.toLocaleString('en-NG', { maximumFractionDigits: 0 })}
             </p>
-            <p className="text-sm text-gray-500 mt-1">Total amount from paid orders this month</p>
+            <p className="text-xs text-white/65 mt-1">
+              Based on paid orders created this month; not a payout record.
+            </p>
           </div>
         </div>
 
         {/* Incoming orders */}
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm">
-          <div className="p-6 pb-4 border-b border-gray-100">
+          <div className="p-4 sm:p-6 sm:pb-4 border-b border-gray-100">
             <h2 className="text-lg font-bold text-[#1A0A5E] flex items-center gap-2">
               <Package size={20} />
               Incoming Orders
@@ -322,12 +332,12 @@ export default function PartnerDashboardPage() {
               {!isApproved
                 ? 'Available after approval'
                 : activeOrders.length > 0
-                  ? `${activeOrders.length} order${activeOrders.length === 1 ? '' : 's'} at your shop`
+                  ? `${activeOrders.length} active order${activeOrders.length === 1 ? '' : 's'}`
                   : 'No orders assigned yet'}
             </p>
           </div>
 
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             {ordersLoading ? (
               <div className="flex items-center justify-center py-8 text-gray-400">
                 <Loader className="animate-spin" size={24} />
@@ -345,9 +355,9 @@ export default function PartnerDashboardPage() {
                 {activeOrders.map((order) => (
                   <div
                     key={order.id}
-                    className="border border-gray-200 rounded-xl p-4 flex flex-col gap-3"
+                    className="border border-slate-200 bg-slate-50/50 rounded-xl p-4 flex flex-col gap-3"
                   >
-                    <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold text-gray-900">
                           {order.customer.name} · {order.itemCount} item
@@ -400,7 +410,7 @@ export default function PartnerDashboardPage() {
                       <button
                         onClick={() => markReady(order.id)}
                         disabled={busyOrderId === order.id}
-                        className="self-start inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-4 py-2 rounded-lg transition disabled:opacity-60"
+                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#120843] disabled:opacity-60 sm:w-auto sm:self-start"
                       >
                         {busyOrderId === order.id ? (
                           <Loader size={16} className="animate-spin" />
@@ -420,14 +430,14 @@ export default function PartnerDashboardPage() {
         {/* Order history */}
         {orderHistory.length > 0 && (
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm">
-            <div className="p-6 pb-4 border-b border-gray-100">
+            <div className="p-4 sm:p-6 sm:pb-4 border-b border-gray-100">
               <h2 className="text-lg font-bold text-[#1A0A5E]">Order History</h2>
             </div>
-            <div className="p-6 pt-4 space-y-3">
+            <div className="p-4 sm:p-6 sm:pt-4 space-y-3">
               {orderHistory.map((order) => (
                 <div
                   key={order.id}
-                  className="flex items-center justify-between gap-3 border border-gray-100 rounded-xl px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-3 border border-gray-100 rounded-xl px-4 py-3"
                 >
                   <div>
                     <p className="text-sm font-semibold text-gray-900">
