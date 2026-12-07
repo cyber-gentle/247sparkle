@@ -1,5 +1,6 @@
 import prisma from '@/lib/db';
 import { NextResponse, type NextRequest } from 'next/server';
+import { isIP } from 'node:net';
 
 export type RateLimitPolicy = {
   limit: number;
@@ -31,18 +32,21 @@ export const RATE_LIMIT_POLICIES = {
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export function getClientIp(headers: Headers): string {
-  // On Netlify, x-nf-client-connection-ip is set by the platform and cannot
-  // be forged by the client. Fall back to the rightmost x-forwarded-for entry
-  // (the last hop added by a trusted proxy) rather than the leftmost, which
-  // the client controls.
-  const netlifyIp = headers.get('x-nf-client-connection-ip')?.trim();
-  if (netlifyIp) return netlifyIp;
+  // Trust a platform-specific header only when explicitly configured after
+  // confirming that the ingress overwrites it. Never trust Netlify's header
+  // on Render. If the configured header is missing or invalid, share a safe
+  // fallback bucket rather than accepting another attacker-supplied header.
+  const trustedHeader = process.env.TRUSTED_CLIENT_IP_HEADER?.trim();
+  if (trustedHeader) {
+    const value = headers.get(trustedHeader)?.trim();
+    return value && isIP(value) ? value : 'unknown';
+  }
 
   const forwarded = headers.get('x-forwarded-for');
   if (forwarded) {
     const parts = forwarded.split(',');
     const rightmost = parts[parts.length - 1]?.trim();
-    if (rightmost) return rightmost;
+    if (rightmost && isIP(rightmost)) return rightmost;
   }
 
   return 'unknown';
@@ -50,6 +54,12 @@ export function getClientIp(headers: Headers): string {
 
 function limitInMemory(key: string, policy: RateLimitPolicy): RateLimitResult {
   const now = Date.now();
+  if (localWindows.size >= 10_000) {
+    for (const [storedKey, window] of localWindows) {
+      if (window.resetAt <= now) localWindows.delete(storedKey);
+    }
+    if (localWindows.size >= 10_000 && !localWindows.has(key)) key = '__overflow__';
+  }
   const existing = localWindows.get(key);
 
   if (!existing || existing.resetAt <= now) {
@@ -71,22 +81,18 @@ export async function enforceRateLimit(
   const resetAt = new Date(now.getTime() + policy.windowMs);
 
   try {
-    const result = await prisma.$transaction(async (tx) => {
-      const current = await tx.rateLimitBucket.findUnique({ where: { key } });
-      const bucket =
-        !current || current.resetAt <= now
-          ? await tx.rateLimitBucket.upsert({
-              where: { key },
-              create: { key, count: 1, resetAt },
-              update: { count: 1, resetAt },
-            })
-          : await tx.rateLimitBucket.update({
-              where: { key },
-              data: { count: { increment: 1 } },
-            });
-
-      return { count: bucket.count, resetAt: bucket.resetAt };
-    });
+    // A single UPSERT serializes concurrent resets and increments per key.
+    const [result] = await prisma.$queryRaw<{ count: number; resetAt: Date }[]>`
+      INSERT INTO "rate_limit_buckets" ("key", "count", "resetAt", "updatedAt")
+      VALUES (${key}, 1, ${resetAt}, ${now})
+      ON CONFLICT ("key") DO UPDATE SET
+        "count" = CASE WHEN "rate_limit_buckets"."resetAt" <= ${now}
+          THEN 1 ELSE "rate_limit_buckets"."count" + 1 END,
+        "resetAt" = CASE WHEN "rate_limit_buckets"."resetAt" <= ${now}
+          THEN ${resetAt} ELSE "rate_limit_buckets"."resetAt" END,
+        "updatedAt" = ${now}
+      RETURNING "count", "resetAt"
+    `;
 
     return result.count <= policy.limit
       ? { allowed: true, retryAfterSeconds: 0 }
