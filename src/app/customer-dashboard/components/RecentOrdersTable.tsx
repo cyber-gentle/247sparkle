@@ -162,7 +162,7 @@ export default function RecentOrdersTable() {
                     key={order.id}
                     onMouseEnter={() => setHoveredRow(order.id)}
                     onMouseLeave={() => setHoveredRow(null)}
-                    className={`border-b border-gray-50 transition-colors ${
+                    className={`relative cursor-pointer border-b border-gray-50 transition-colors focus-within:bg-gray-50 ${
                       hoveredRow === order.id ? 'bg-gray-50/80' : 'bg-white'
                     }`}
                   >
@@ -170,7 +170,7 @@ export default function RecentOrdersTable() {
                       <Link
                         href={`/customer/orders/${order.id}`}
                         aria-label={`View details for order ${order.orderNumber}`}
-                        className="text-xs font-bold text-[#1A0A5E] font-mono-nums underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A0A5E]"
+                        className="text-xs font-bold text-[#1A0A5E] font-mono-nums underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A0A5E] after:absolute after:inset-0 after:content-['']"
                       >
                         {order.orderNumber}
                       </Link>
