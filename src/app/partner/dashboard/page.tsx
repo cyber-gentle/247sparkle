@@ -2,7 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, ShieldAlert, Power, Loader, LogOut, Package, CheckCheck } from 'lucide-react';
+import {
+  Clock,
+  ShieldAlert,
+  Power,
+  Loader,
+  LogOut,
+  Package,
+  CheckCheck,
+  ChevronLeft,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';
@@ -28,6 +37,37 @@ interface PartnerOrder {
   itemCount: number;
 }
 
+interface PartnerOrderDetail {
+  id: string;
+  status: string;
+  serviceType: string;
+  partnerPayout: number;
+  createdAt: string;
+  completedAt: string | null;
+  canMarkReady: boolean;
+  scheduledDate: string | null;
+  scheduledTime: string | null;
+  pickupOption: string | null;
+  pickupAddress: string | null;
+  deliveryAddress: string | null;
+  customer: { name: string; phone: string };
+  rider: { name: string; phone: string } | null;
+  items: { id: string; itemName: string; quantity: number; isWhiteGroup: boolean }[];
+}
+
+const SERVICE_LABELS: Record<string, string> = {
+  LAUNDRY: 'Laundry',
+  HOME_CLEANING: 'Home cleaning',
+  OFFICE_CLEANING: 'Office cleaning',
+  FUMIGATION: 'Fumigation',
+};
+
+const PICKUP_LABELS: Record<string, string> = {
+  HOME_PICKUP: 'Home pickup',
+  PARTNER_DROPOFF: 'Customer drops off',
+  ON_SITE: 'On-site service',
+};
+
 const ORDER_STATUS_COLORS: Record<string, string> = {
   RIDER_ASSIGNED: 'bg-blue-100 text-blue-700',
   PICKED_UP: 'bg-indigo-100 text-indigo-700',
@@ -49,6 +89,10 @@ export default function PartnerDashboardPage() {
   const [ordersError, setOrdersError] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [busyOrderId, setBusyOrderId] = useState('');
+  const [selectedOrderId, setSelectedOrderId] = useState('');
+  const [orderDetail, setOrderDetail] = useState<PartnerOrderDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(false);
 
   useEffect(() => {
     const syncView = () => {
@@ -109,6 +153,37 @@ export default function PartnerDashboardPage() {
     }
   };
 
+  const fetchOrderDetail = async (orderId: string) => {
+    setDetailLoading(true);
+    setDetailError(false);
+    try {
+      const response = await fetch(`/api/partner/orders/${orderId}`, { credentials: 'include' });
+      if (response.status === 401) {
+        router.push('/partner/login');
+        return;
+      }
+      if (!response.ok) throw new Error('Failed to fetch order');
+      const data = await response.json();
+      setOrderDetail(data.order);
+    } catch {
+      setDetailError(true);
+    } finally {
+      setDetailLoading(false);
+    }
+  };
+
+  const openOrder = (orderId: string) => {
+    setSelectedOrderId(orderId);
+    setOrderDetail(null);
+    fetchOrderDetail(orderId);
+  };
+
+  const closeOrder = () => {
+    setSelectedOrderId('');
+    setOrderDetail(null);
+    setDetailError(false);
+  };
+
   const markReady = async (orderId: string) => {
     setBusyOrderId(orderId);
     try {
@@ -123,6 +198,7 @@ export default function PartnerDashboardPage() {
       }
       toast.success('Order marked ready for pickup');
       fetchOrders();
+      if (selectedOrderId === orderId) fetchOrderDetail(orderId);
     } catch {
       toast.error('Network error');
     } finally {
@@ -379,7 +455,7 @@ export default function PartnerDashboardPage() {
             </section>
           </div>
         )}
-        {view === 'orders' && (
+        {view === 'orders' && !selectedOrderId && (
           <div
             role="group"
             aria-label="Order sections"
@@ -400,7 +476,7 @@ export default function PartnerDashboardPage() {
         )}
 
         {/* Incoming orders */}
-        {view === 'orders' && orderView === 'incoming' && (
+        {view === 'orders' && !selectedOrderId && orderView === 'incoming' && (
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm">
             <div className="p-4 sm:p-6 sm:pb-4 border-b border-gray-100">
               <h2 className="text-lg font-bold text-[#1A0A5E] flex items-center gap-2">
@@ -450,54 +526,56 @@ export default function PartnerDashboardPage() {
                       key={order.id}
                       className="border border-slate-200 bg-slate-50/50 rounded-xl p-4 flex flex-col gap-3"
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <p className="font-semibold text-gray-900">
-                            {order.customer.name} · {order.itemCount} item
-                            {order.itemCount === 1 ? '' : 's'}
-                          </p>
-                          <p className="text-xs text-gray-500 mt-0.5">
-                            {formatOrderNumber(order.id)} ·{' '}
-                            {new Date(order.createdAt).toLocaleString()}
-                          </p>
-                        </div>
-                        <span
-                          className={`text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
-                            ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
-                          }`}
-                        >
-                          {order.status.replace(/_/g, ' ')}
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
-                        <span>
-                          Customer:{' '}
-                          <a
-                            href={`tel:${order.customer.phone}`}
-                            className="text-[#1A0A5E] font-medium"
+                      <button
+                        type="button"
+                        onClick={() => openOrder(order.id)}
+                        aria-label={`View details for ${formatOrderNumber(order.id)}`}
+                        className="flex w-full flex-col gap-3 rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A0A5E]"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="font-semibold text-gray-900">
+                              {order.customer.name} · {order.itemCount} item
+                              {order.itemCount === 1 ? '' : 's'}
+                            </p>
+                            <p className="text-xs text-gray-500 mt-0.5">
+                              {formatOrderNumber(order.id)} ·{' '}
+                              {new Date(order.createdAt).toLocaleString()}
+                            </p>
+                          </div>
+                          <span
+                            className={`text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                              ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
+                            }`}
                           >
-                            {order.customer.phone || '—'}
-                          </a>
-                        </span>
-                        {order.rider && (
-                          <span>
-                            Rider:{' '}
-                            <a
-                              href={`tel:${order.rider.phone}`}
-                              className="text-[#1A0A5E] font-medium"
-                            >
-                              {order.rider.name}
-                            </a>
+                            {order.status.replace(/_/g, ' ')}
                           </span>
-                        )}
-                        <span>
-                          Payout:{' '}
-                          <strong className="text-gray-900">
-                            ₦{(order.partnerPayout ?? 0).toLocaleString('en-NG')}
-                          </strong>
+                        </div>
+
+                        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
+                          <span>
+                            Customer:{' '}
+                            <span className="font-medium text-[#1A0A5E]">
+                              {order.customer.phone || '—'}
+                            </span>
+                          </span>
+                          {order.rider && (
+                            <span>
+                              Rider:{' '}
+                              <span className="font-medium text-[#1A0A5E]">{order.rider.name}</span>
+                            </span>
+                          )}
+                          <span>
+                            Payout:{' '}
+                            <strong className="text-gray-900">
+                              ₦{(order.partnerPayout ?? 0).toLocaleString('en-NG')}
+                            </strong>
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#1A0A5E] underline underline-offset-2">
+                          View details
                         </span>
-                      </div>
+                      </button>
 
                       {order.canMarkReady && (
                         <button
@@ -521,8 +599,209 @@ export default function PartnerDashboardPage() {
           </div>
         )}
 
+        {/* Order detail */}
+        {view === 'orders' && selectedOrderId && (
+          <section
+            aria-label="Order details"
+            className="rounded-2xl border border-slate-200 bg-white shadow-sm"
+          >
+            <div className="flex items-center gap-3 border-b border-slate-100 p-4 sm:p-6">
+              <button
+                type="button"
+                onClick={closeOrder}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-sm font-bold text-[#1A0A5E] transition hover:bg-slate-50"
+              >
+                <ChevronLeft size={18} aria-hidden="true" />
+                Back
+              </button>
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-bold text-[#1A0A5E]">
+                  {orderDetail ? formatOrderNumber(orderDetail.id) : 'Order details'}
+                </h2>
+                {orderDetail && (
+                  <p className="text-xs text-slate-500">
+                    Placed {new Date(orderDetail.createdAt).toLocaleString()}
+                  </p>
+                )}
+              </div>
+              {orderDetail && (
+                <span
+                  className={`ml-auto whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${
+                    ORDER_STATUS_COLORS[orderDetail.status] ?? 'bg-gray-100 text-gray-700'
+                  }`}
+                >
+                  {orderDetail.status.replace(/_/g, ' ')}
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-5 p-4 sm:p-6">
+              {detailLoading ? (
+                <div className="flex justify-center py-10 text-slate-400">
+                  <Loader className="animate-spin" size={24} />
+                </div>
+              ) : detailError || !orderDetail ? (
+                <div className="py-8 text-center text-sm text-slate-600">
+                  <p>We couldn&apos;t load this order.</p>
+                  <button
+                    type="button"
+                    className="mt-3 font-bold text-[#1A0A5E] underline"
+                    onClick={() => fetchOrderDetail(selectedOrderId)}
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between rounded-xl bg-[#1A0A5E] px-4 py-3 text-white">
+                    <span className="text-sm font-semibold text-indigo-100">Payout</span>
+                    <span className="text-xl font-extrabold">
+                      ₦{orderDetail.partnerPayout.toLocaleString('en-NG')}
+                    </span>
+                  </div>
+
+                  <div className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                        Service
+                      </p>
+                      <p className="mt-1 font-semibold text-slate-800">
+                        {SERVICE_LABELS[orderDetail.serviceType] ?? orderDetail.serviceType}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                        Pickup
+                      </p>
+                      <p className="mt-1 font-semibold text-slate-800">
+                        {orderDetail.pickupOption
+                          ? (PICKUP_LABELS[orderDetail.pickupOption] ?? orderDetail.pickupOption)
+                          : '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                        Customer
+                      </p>
+                      <p className="mt-1 font-semibold text-slate-800">
+                        {orderDetail.customer.name}
+                      </p>
+                      {orderDetail.customer.phone && (
+                        <a
+                          href={`tel:${orderDetail.customer.phone}`}
+                          className="text-sm font-medium text-[#1A0A5E] underline underline-offset-2"
+                        >
+                          {orderDetail.customer.phone}
+                        </a>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                        Rider
+                      </p>
+                      {orderDetail.rider ? (
+                        <>
+                          <p className="mt-1 font-semibold text-slate-800">
+                            {orderDetail.rider.name}
+                          </p>
+                          {orderDetail.rider.phone && (
+                            <a
+                              href={`tel:${orderDetail.rider.phone}`}
+                              className="text-sm font-medium text-[#1A0A5E] underline underline-offset-2"
+                            >
+                              {orderDetail.rider.phone}
+                            </a>
+                          )}
+                        </>
+                      ) : (
+                        <p className="mt-1 font-semibold text-slate-500">Not assigned</p>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                        Pickup address
+                      </p>
+                      <p className="mt-1 text-slate-700">{orderDetail.pickupAddress ?? '—'}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                        Delivery address
+                      </p>
+                      <p className="mt-1 text-slate-700">{orderDetail.deliveryAddress ?? '—'}</p>
+                    </div>
+                    {orderDetail.scheduledDate && (
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                          Scheduled
+                        </p>
+                        <p className="mt-1 text-slate-700">
+                          {new Date(orderDetail.scheduledDate).toLocaleDateString()}
+                          {orderDetail.scheduledTime ? ` · ${orderDetail.scheduledTime}` : ''}
+                        </p>
+                      </div>
+                    )}
+                    {orderDetail.completedAt && (
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                          Completed
+                        </p>
+                        <p className="mt-1 text-slate-700">
+                          {new Date(orderDetail.completedAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+                      Items
+                    </p>
+                    {orderDetail.items.length === 0 ? (
+                      <p className="mt-1 text-sm text-slate-500">No item list for this service.</p>
+                    ) : (
+                      <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                        {orderDetail.items.map((item) => (
+                          <li
+                            key={item.id}
+                            className="flex items-center justify-between px-4 py-2.5 text-sm"
+                          >
+                            <span className="text-slate-700">
+                              {item.itemName}
+                              {item.isWhiteGroup && (
+                                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                                  Whites
+                                </span>
+                              )}
+                            </span>
+                            <span className="font-bold text-slate-900">×{item.quantity}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {orderDetail.canMarkReady && (
+                    <button
+                      onClick={() => markReady(orderDetail.id)}
+                      disabled={busyOrderId === orderDetail.id}
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#120843] disabled:opacity-60 sm:w-auto"
+                    >
+                      {busyOrderId === orderDetail.id ? (
+                        <Loader size={16} className="animate-spin" />
+                      ) : (
+                        <CheckCheck size={16} />
+                      )}
+                      Mark Ready for Pickup
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+        )}
+
         {/* Order history */}
-        {view === 'orders' && orderView === 'history' && (
+        {view === 'orders' && !selectedOrderId && orderView === 'history' && (
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm">
             <div className="p-4 sm:p-6 sm:pb-4 border-b border-gray-100">
               <h2 className="text-lg font-bold text-[#1A0A5E]">Order History</h2>
@@ -548,9 +827,12 @@ export default function PartnerDashboardPage() {
                 <p className="py-8 text-center text-sm text-slate-500">No order history yet.</p>
               ) : (
                 orderHistory.map((order) => (
-                  <div
+                  <button
                     key={order.id}
-                    className="flex flex-wrap items-center justify-between gap-3 border border-gray-100 rounded-xl px-4 py-3"
+                    type="button"
+                    onClick={() => openOrder(order.id)}
+                    aria-label={`View details for ${formatOrderNumber(order.id)}`}
+                    className="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-100 px-4 py-3 text-left transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A0A5E]"
                   >
                     <div>
                       <p className="text-sm font-semibold text-gray-900">
@@ -570,7 +852,7 @@ export default function PartnerDashboardPage() {
                     >
                       {order.status.replace(/_/g, ' ')}
                     </span>
-                  </div>
+                  </button>
                 ))
               )}
             </div>
