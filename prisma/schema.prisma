@@ -157,6 +157,7 @@ model Partner {
   // Relations
   assignedOrders   Order[]
   commissions      Commission[]
+  payoutBatches    PartnerPayoutBatch[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -292,12 +293,47 @@ model Commission {
   payoutFailureReason  String?
   paidAt               DateTime?
 
+  // Set when the payout was settled as part of an end-of-day batch.
+  batchId              String?
+  batch                PartnerPayoutBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([orderId, riderId])
   @@unique([orderId, partnerId])
   @@map("commissions")
+}
+
+// ============= END-OF-DAY PARTNER PAYOUT BATCHES =============
+// One batch = one Paystack transfer covering every completed order a partner
+// was owed for on a business day.
+model PartnerPayoutBatch {
+  id            String   @id @default(cuid())
+  partnerId     String
+  partner       Partner  @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  // Business day the batch covers (UTC date), unique per partner so the daily
+  // cron is idempotent.
+  batchDate     DateTime @db.Date
+  amountKobo    Int
+  orderCount    Int
+
+  status        String   @default("PENDING") // PENDING | PROCESSING | PAID | FAILED
+  reference     String?  @unique
+  transferCode  String?
+  recipientCode String?
+  failureReason String?
+  paidAt        DateTime?
+
+  commissions   Commission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([partnerId, batchDate])
+  @@index([status, batchDate])
+  @@map("partner_payout_batches")
 }
 
 // ============= WITHDRAWAL REQUESTS (Riders) =============

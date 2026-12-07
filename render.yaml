@@ -26,6 +26,8 @@ services:
       - key: PAYSTACK_SECRET_KEY
         sync: false
       - key: PAYSTACK_PUBLIC_KEY
+      - key: CRON_SECRET
+        sync: false
         sync: false
       - key: SUPABASE_URL
         sync: false
@@ -47,3 +49,12 @@ services:
         sync: false
       - key: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
         sync: false
+
+# End-of-day partner payouts: one Paystack transfer per partner for all orders
+# completed that day. 17:00 UTC is 18:00 in Lagos (WAT, UTC+1).
+cronJobs:
+  - name: partner-payouts-end-of-day
+    schedule: '0 17 * * *'
+    command: >-
+      curl -fsS -X POST -H "x-cron-secret: $CRON_SECRET"
+      https://two47sparkle.onrender.com/api/cron/partner-payouts
