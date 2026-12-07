@@ -335,17 +335,6 @@ export default function PartnerProfilePage() {
           </Link>
 
           <h1 className="text-base sm:text-xl font-bold text-[#1A0A5E]">Business Profile</h1>
-          <span
-            className={`ml-auto text-xs font-bold px-3 py-1 rounded-full ${
-              isApproved
-                ? 'bg-green-100 text-green-700'
-                : approvalStatus === 'SUSPENDED'
-                  ? 'bg-red-100 text-red-700'
-                  : 'bg-amber-100 text-amber-700'
-            }`}
-          >
-            {approvalStatus}
-          </span>
         </div>
       </header>
 
