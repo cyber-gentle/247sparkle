@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
           },
           items: true,
           rider: { select: { user: { select: { fullName: true } } } },
-          partner: { select: { businessName: true } },
+          partner: { select: { id: true, businessName: true } },
           certificate: true,
         },
         orderBy: { createdAt: 'desc' },

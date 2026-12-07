@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Clock,
@@ -17,6 +17,8 @@ import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';
 import { koboToNaira } from '@/lib/money';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import LiveBadge from '@/components/ui/LiveBadge';
 import PartnerNavigation, { type PartnerView } from '../PartnerNavigation';
 
 interface PartnerProfile {
@@ -37,6 +39,7 @@ interface PartnerOrder {
   customer: { name: string; phone: string };
   rider: { name: string; phone: string } | null;
   itemCount: number;
+  partnerAcceptedAt?: string | null;
 }
 
 interface PartnerEarnings {
@@ -135,6 +138,15 @@ export default function PartnerDashboardPage() {
     fetchProfile();
     fetchOrders();
   }, []);
+
+  // Live view: new incoming orders and status changes appear without a reload.
+  const refreshLive = useCallback(async () => {
+    await fetchOrders();
+  }, []);
+  const { lastUpdated: ordersUpdated, isRefreshing } = useLiveRefresh(refreshLive, {
+    intervalMs: 20_000,
+    paused: Boolean(selectedOrderId),
+  });
 
   useEffect(() => {
     if (view === 'earnings') fetchEarnings();
@@ -256,6 +268,29 @@ export default function PartnerDashboardPage() {
     }
   };
 
+  const respondToOrder = async (orderId: string, action: 'ACCEPT' | 'DECLINE') => {
+    setBusyOrderId(orderId);
+    try {
+      const response = await fetch(`/api/partner/orders/${orderId}/accept`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ action }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error ?? 'Could not update the order');
+        return;
+      }
+      toast.success(data.message ?? 'Order updated');
+      fetchOrders();
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setBusyOrderId('');
+    }
+  };
+
   const toggleWorkload = async () => {
     if (!partner || partner.approvalStatus !== 'APPROVED') return;
     setIsTogglingWorkload(true);
@@ -340,7 +375,10 @@ export default function PartnerDashboardPage() {
                   ? 'Earnings'
                   : 'Partner dashboard'}
             </h2>
-            <p className="mt-1 text-sm text-slate-500">Manage your business and incoming orders.</p>
+            <div className="mt-1 flex items-center gap-3">
+              <p className="text-sm text-slate-500">Manage your business and incoming orders.</p>
+              <LiveBadge lastUpdated={ordersUpdated} isRefreshing={isRefreshing} />
+            </div>
           </div>
         </div>
         {/* Approval banners */}
@@ -659,7 +697,29 @@ export default function PartnerDashboardPage() {
                         </span>
                       </button>
 
-                      {order.canMarkReady && (
+                      {!order.partnerAcceptedAt && (
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <button
+                            type="button"
+                            onClick={() => respondToOrder(order.id, 'ACCEPT')}
+                            disabled={busyOrderId === order.id}
+                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#F5C200] px-4 text-sm font-bold text-[#1A0A5E] transition hover:bg-[#E6B000] disabled:opacity-60"
+                          >
+                            <CheckCheck size={16} aria-hidden="true" />
+                            Accept order
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => respondToOrder(order.id, 'DECLINE')}
+                            disabled={busyOrderId === order.id}
+                            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-60"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      )}
+
+                      {order.canMarkReady && order.partnerAcceptedAt && (
                         <button
                           onClick={() => markReady(order.id)}
                           disabled={busyOrderId === order.id}

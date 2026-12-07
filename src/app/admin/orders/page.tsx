@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { Loader, Search, UserPlus, ArrowRightCircle, Store } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Loader, Search, UserPlus, ArrowRightCircle, Store, Banknote } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import LiveBadge from '@/components/ui/LiveBadge';
 
 type Order = {
   id: string;
@@ -15,7 +17,8 @@ type Order = {
   createdAt: string;
   customer: { user: { fullName: string; email: string; phone: string } };
   rider?: { user: { fullName: string } } | null;
-  partner?: { businessName: string } | null;
+  partner?: { id: string; businessName: string } | null;
+  partnerId?: string | null;
   items: { id: string }[];
 };
 
@@ -85,6 +88,14 @@ export default function AdminOrdersPage() {
     loadPartners();
   }, []);
 
+  const refreshLive = useCallback(async () => {
+    const res = await fetch('/api/admin/orders');
+    if (!res.ok) throw new Error('refresh failed');
+    const data = await res.json();
+    setOrders(data.orders ?? []);
+  }, []);
+  const { lastUpdated, isRefreshing } = useLiveRefresh(refreshLive, { intervalMs: 20_000 });
+
   async function load() {
     try {
       const res = await fetch('/api/admin/orders');
@@ -125,6 +136,29 @@ export default function AdminOrdersPage() {
       );
     } catch {
       // Non-fatal: routing UI simply shows no options until retried.
+    }
+  }
+
+  async function payPartner(orderId: string) {
+    if (!window.confirm('Pay this partner for this order by Paystack transfer now?')) return;
+    setBusyId(orderId);
+    try {
+      const res = await fetch(`/api/admin/partner-payouts/${orderId}`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Payout failed');
+        return;
+      }
+      if (data.state === 'paid' || data.state === 'already-paid') {
+        toast.success('Partner paid');
+      } else {
+        toast.success('Transfer sent — awaiting Paystack confirmation');
+      }
+      load();
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setBusyId('');
     }
   }
 
@@ -243,6 +277,9 @@ export default function AdminOrdersPage() {
             Admin Portal
           </p>
           <h1 className="mt-2 text-3xl font-extrabold text-[#1A0A5E]">Orders Management</h1>
+          <div className="mt-1">
+            <LiveBadge lastUpdated={lastUpdated} isRefreshing={isRefreshing} />
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             Monitor all platform orders across every service type and status.
           </p>

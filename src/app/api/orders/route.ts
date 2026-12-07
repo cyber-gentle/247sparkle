@@ -180,6 +180,33 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    // Remember the address as the customer's default so the next booking is
+    // one tap. Failures are silent — the order is what matters.
+    const addressToSave = validatedData.pickupAddress || validatedData.deliveryAddress;
+    if (addressToSave) {
+      try {
+        const existing = await prisma.savedAddress.findFirst({
+          where: { customerId: customer.id, address: addressToSave },
+        });
+        if (!existing) {
+          await prisma.savedAddress.updateMany({
+            where: { customerId: customer.id },
+            data: { isDefault: false },
+          });
+          await prisma.savedAddress.create({
+            data: {
+              customerId: customer.id,
+              label: 'Last used',
+              address: addressToSave,
+              isDefault: true,
+            },
+          });
+        }
+      } catch (addressError) {
+        console.error('Save address error:', addressError);
+      }
+    }
+
     // Initialize Paystack payment. The callback_url brings the customer's
     // browser back to their order page, which verifies the payment via
     const callbackUrl = paymentCallbackUrl(request, order.id);
