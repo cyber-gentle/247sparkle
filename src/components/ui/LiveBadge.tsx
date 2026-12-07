@@ -21,7 +21,7 @@ export default function LiveBadge({
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold text-slate-500">
       {isRefreshing ? (
         <Loader size={11} className="animate-spin" aria-hidden="true" />
       ) : (
