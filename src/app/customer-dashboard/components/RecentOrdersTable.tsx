@@ -1,7 +1,8 @@
 'use client';
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import StatusBadge, { OrderStatus } from '@/components/ui/StatusBadge';
+import { OrderStatus } from '@/components/ui/StatusBadge';
+import CustomerOrderStatusBadge from '@/components/ui/CustomerOrderStatusBadge';
 import ServiceBadge, { ServiceType } from '@/components/ui/ServiceBadge';
 import { ChevronRight, Loader, Package } from 'lucide-react';
 import { toast } from 'sonner';
@@ -125,7 +126,7 @@ export default function RecentOrdersTable() {
                     <span className="text-sm font-bold tabular-nums text-[#1A0A5E]">
                       {order.amount}
                     </span>
-                    <StatusBadge status={order.status} size="sm" />
+                    <CustomerOrderStatusBadge status={order.status} serviceType={order.service} />
                   </span>
                 </Link>
               </li>
@@ -191,7 +192,7 @@ export default function RecentOrdersTable() {
                       <span className="text-xs text-gray-500">{order.date}</span>
                     </td>
                     <td className="px-4 py-3.5">
-                      <StatusBadge status={order.status} size="sm" />
+                      <CustomerOrderStatusBadge status={order.status} serviceType={order.service} />
                     </td>
                   </tr>
                 ))}

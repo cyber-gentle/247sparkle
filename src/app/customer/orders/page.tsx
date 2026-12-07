@@ -7,6 +7,8 @@ import { ArrowLeft, Package, Calendar, MapPin, Search, ChevronRight } from 'luci
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
 import OrderFilter from './OrderFilter';
+import CustomerOrderStatusBadge from '@/components/ui/CustomerOrderStatusBadge';
+import { getCustomerOrderStatus } from '@/lib/customer-order-status';
 
 interface Order {
   id: string;
@@ -82,7 +84,12 @@ export default function CustomerOrdersPage() {
 
     // Status filter
     if (statusFilter !== 'ALL') {
-      filtered = filtered.filter((order) => order.status === statusFilter);
+      filtered = filtered.filter((order) => {
+        const category = getCustomerOrderStatus(order.status, order.serviceType);
+        return statusFilter === 'FINISHED'
+          ? category === 'DELIVERED' || category === 'COMPLETED'
+          : category === statusFilter;
+      });
     }
 
     // Service filter
@@ -91,19 +98,6 @@ export default function CustomerOrdersPage() {
     }
 
     setFilteredOrders(filtered);
-  };
-
-  const getStatusColor = (status: string) => {
-    const colors: Record<string, string> = {
-      PENDING: 'bg-yellow-100 text-yellow-800 border-yellow-200',
-      RIDER_ASSIGNED: 'bg-blue-100 text-blue-800 border-blue-200',
-      PICKED_UP: 'bg-purple-100 text-purple-800 border-purple-200',
-      IN_CLEANING: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-      OUT_FOR_DELIVERY: 'bg-cyan-100 text-cyan-800 border-cyan-200',
-      COMPLETED: 'bg-green-100 text-green-800 border-green-200',
-      CANCELLED: 'bg-red-100 text-red-800 border-red-200',
-    };
-    return colors[status] || 'bg-gray-100 text-gray-800 border-gray-200';
   };
 
   const getPaymentColor = (status: string) => {
@@ -185,13 +179,9 @@ export default function CustomerOrdersPage() {
               onChange={setStatusFilter}
               options={[
                 { value: 'ALL', label: 'All statuses' },
-                { value: 'PENDING', label: 'Pending' },
-                { value: 'PAID_UNASSIGNED', label: 'Awaiting assignment' },
-                { value: 'RIDER_ASSIGNED', label: 'Rider assigned' },
-                { value: 'PICKED_UP', label: 'Picked up' },
-                { value: 'IN_CLEANING', label: 'In cleaning' },
-                { value: 'OUT_FOR_DELIVERY', label: 'Out for delivery' },
-                { value: 'COMPLETED', label: 'Completed' },
+                { value: 'IN_PROGRESS', label: 'In progress' },
+                { value: 'ON_THE_WAY', label: 'On the way' },
+                { value: 'FINISHED', label: 'Delivered / Completed' },
                 { value: 'CANCELLED', label: 'Cancelled' },
               ]}
             />
@@ -266,11 +256,10 @@ export default function CustomerOrdersPage() {
                       <h3 className="text-lg font-bold text-[#1A0A5E]">
                         {getServiceLabel(order.serviceType)}
                       </h3>
-                      <span
-                        className={`px-3 py-1 rounded-full text-xs font-semibold border ${getStatusColor(order.status)}`}
-                      >
-                        {order.status.replace(/_/g, ' ')}
-                      </span>
+                      <CustomerOrderStatusBadge
+                        status={order.status}
+                        serviceType={order.serviceType}
+                      />
                       <span
                         className={`px-3 py-1 rounded-full text-xs font-semibold ${getPaymentColor(order.paymentStatus)}`}
                       >

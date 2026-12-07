@@ -8,20 +8,15 @@ import {
   Package,
   Calendar,
   MapPin,
-  Phone,
-  Mail,
-  CheckCircle2,
-  Clock,
   CreditCard,
   Loader2,
-  Truck,
-  Sparkles,
   Home,
   Building2,
   Shield,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
+import CustomerOrderStatusBadge from '@/components/ui/CustomerOrderStatusBadge';
 
 interface OrderDetails {
   id: string;
@@ -222,31 +217,6 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
     return labels[type] || type;
   };
 
-  const getStatusSteps = (status: string, serviceType: string) => {
-    if (serviceType === 'FUMIGATION') {
-      return [
-        { key: 'PENDING', label: 'Order Placed', icon: CheckCircle2 },
-        { key: 'SCHEDULED', label: 'Scheduled', icon: Calendar },
-        { key: 'IN_PROGRESS', label: 'In Progress', icon: Clock },
-        { key: 'COMPLETED', label: 'Completed', icon: CheckCircle2 },
-      ];
-    }
-
-    return [
-      { key: 'PENDING', label: 'Order Placed', icon: CheckCircle2 },
-      { key: 'RIDER_ASSIGNED', label: 'Rider Assigned', icon: Truck },
-      { key: 'PICKED_UP', label: 'Picked Up', icon: Package },
-      { key: 'IN_CLEANING', label: 'In Cleaning', icon: Sparkles },
-      { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', icon: Truck },
-      { key: 'COMPLETED', label: 'Delivered', icon: CheckCircle2 },
-    ];
-  };
-
-  const getCurrentStepIndex = (status: string, steps: any[]) => {
-    const normalizedStatus = status === 'PAID_UNASSIGNED' ? 'PENDING' : status;
-    return steps.findIndex((step) => step.key === normalizedStatus);
-  };
-
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
@@ -293,8 +263,6 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
   }
 
   const ServiceIcon = getServiceIcon(order.serviceType);
-  const steps = getStatusSteps(order.status, order.serviceType);
-  const currentStep = getCurrentStepIndex(order.status, steps);
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-[#F5C200]/10">
@@ -370,48 +338,11 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
           </div>
         </div>
 
-        {/* Status is shown from the order record; stages are illustrative, not a timestamped history. */}
         <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 mb-4 sm:mb-6 shadow-sm">
           <h3 className="text-lg font-bold text-[#1A0A5E]">Order status</h3>
-          {order.status === 'COMPLETED' ? (
-            <div className="mt-4 flex items-center gap-3 text-sm font-semibold text-[#1A0A5E]">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1A0A5E] text-white">
-                <CheckCircle2 size={18} aria-hidden="true" />
-              </span>
-              {order.serviceType === 'FUMIGATION' ? 'Completed' : 'Delivered'}
-            </div>
-          ) : (
-            <p className="mt-2 text-sm font-semibold text-[#1A0A5E]">
-              {order.status.replace(/_/g, ' ')}
-            </p>
-          )}
-          {order.status !== 'COMPLETED' && currentStep >= 0 && (
-            <ol aria-label="Order progress" className="mt-5 space-y-3">
-              {steps.map((step, index) => {
-                const Icon = step.icon;
-                const reached = index <= currentStep;
-                return (
-                  <li
-                    key={step.key}
-                    className={`flex items-center gap-3 text-sm ${reached ? 'font-semibold text-[#1A0A5E]' : 'text-slate-500'}`}
-                    aria-current={index === currentStep ? 'step' : undefined}
-                  >
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${reached ? 'bg-[#1A0A5E] text-white' : 'bg-slate-100 text-slate-500'}`}
-                    >
-                      <Icon size={16} aria-hidden="true" />
-                    </span>
-                    {step.label}
-                    {index === currentStep && (
-                      <span className="ml-auto rounded-full bg-[#F5C200]/20 px-2.5 py-1 text-xs font-bold text-[#604b00]">
-                        Current
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          )}
+          <div className="mt-4">
+            <CustomerOrderStatusBadge status={order.status} serviceType={order.serviceType} />
+          </div>
         </div>
 
         {/* Order Items */}
@@ -511,29 +442,6 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
             >
               Verify Certificate
             </Link>
-          </div>
-        )}
-
-        {/* Rider Information */}
-        {order.rider && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 shadow-sm">
-            <h3 className="text-lg font-bold text-[#1A0A5E] mb-4">Rider Information</h3>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-full bg-[#1A0A5E] flex items-center justify-center text-white font-bold">
-                {order.rider.fullName?.[0] || 'R'}
-              </div>
-              <div className="flex-1">
-                <p className="font-semibold text-[#1A0A5E]">
-                  {order.rider.fullName || 'Assigned Rider'}
-                </p>
-                {order.rider.phone && (
-                  <p className="text-sm text-gray-600">
-                    <Phone size={12} className="inline mr-1" />
-                    {order.rider.phone}
-                  </p>
-                )}
-              </div>
-            </div>
           </div>
         )}
       </div>

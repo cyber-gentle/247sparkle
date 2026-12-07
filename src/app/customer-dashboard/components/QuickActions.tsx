@@ -18,7 +18,7 @@ const ACTIONS = [
     id: 'action-track',
     icon: MapPin,
     label: 'Track Order',
-    sub: 'Live rider location',
+    sub: 'View order status',
     href: '/customer/orders',
     bg: 'bg-[#1A0A5E]',
     text: 'text-white',
