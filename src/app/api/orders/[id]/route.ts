@@ -50,6 +50,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           },
         },
         certificate: true,
+        cancellation: {
+          select: {
+            id: true,
+            type: true,
+            status: true,
+            reason: true,
+            createdAt: true,
+            adminNote: true,
+          },
+        },
         commissions: {
           select: {
             riderId: true,
@@ -110,6 +120,16 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               subtotal: item.subtotal,
               isWhiteGroup: item.isWhiteGroup,
             })),
+            cancellation: order.cancellation
+              ? {
+                  id: order.cancellation.id,
+                  type: order.cancellation.type,
+                  status: order.cancellation.status,
+                  reason: order.cancellation.reason,
+                  adminNote: order.cancellation.adminNote,
+                  createdAt: order.cancellation.createdAt,
+                }
+              : null,
             certificate: order.certificate
               ? {
                   certificateNumber: order.certificate.certificateNumber,

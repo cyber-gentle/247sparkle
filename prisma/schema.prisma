@@ -69,6 +69,7 @@ model Customer {
   // Orders & Certificates
   orders       Order[]
   certificates Certificate[]
+  cancellationRequests CancellationRequest[]
   addresses    SavedAddress[]
 
   createdAt DateTime @default(now())
@@ -210,6 +211,8 @@ model Order {
   // Partner response deadline; lapsing re-routes the order to another partner.
   partnerResponseDueAt DateTime?
 
+  cancellation        CancellationRequest?
+
   // Order items (for laundry)
   items             OrderItem[]
 
@@ -312,6 +315,34 @@ model Commission {
   @@unique([orderId, riderId])
   @@unique([orderId, partnerId])
   @@map("commissions")
+}
+
+// ============= CANCELLATION & REFUND REQUESTS =============
+// A customer asks to cancel or refund an order; an admin decides. Refunds are
+// executed in the Paystack dashboard and confirmed here, so the record never
+// claims money moved on its own.
+model CancellationRequest {
+  id        String @id @default(cuid())
+  orderId   String @unique
+  order     Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customerId String
+  customer  Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  type      String // CANCEL | REFUND
+  reason    String
+  status    String @default("PENDING") // PENDING | APPROVED | DECLINED | COMPLETED
+
+  adminNote     String?
+  refundAmount  Float?
+  refundReference String?
+  resolvedBy    String?
+  resolvedAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@map("cancellation_requests")
 }
 
 // ============= END-OF-DAY PARTNER PAYOUT BATCHES =============

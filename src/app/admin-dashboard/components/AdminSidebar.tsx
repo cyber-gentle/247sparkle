@@ -17,6 +17,7 @@ import {
   LogOut,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -58,6 +59,13 @@ const NAV_GROUPS = [
         label: 'Customers',
         icon: Users,
         href: '/admin/customers',
+        badge: null,
+      },
+      {
+        id: 'admin-nav-requests',
+        label: 'Requests',
+        icon: ClipboardList,
+        href: '/admin/cancellations',
         badge: null,
       },
     ],

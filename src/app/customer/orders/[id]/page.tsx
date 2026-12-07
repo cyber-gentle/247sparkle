@@ -44,6 +44,14 @@ interface OrderDetails {
     certificateNumber: string;
     issuedAt: string;
   };
+  cancellation?: {
+    id: string;
+    type: string;
+    status: string;
+    reason: string;
+    adminNote?: string | null;
+    createdAt: string;
+  } | null;
 }
 
 export default function CustomerOrderDetailsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -52,6 +60,10 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
   const [isLoading, setIsLoading] = useState(true);
   const [orderId, setOrderId] = useState<string>('');
   const [isPaying, setIsPaying] = useState(false);
+  const [showCancelForm, setShowCancelForm] = useState(false);
+  const [cancelType, setCancelType] = useState<'CANCEL' | 'REFUND'>('CANCEL');
+  const [cancelReason, setCancelReason] = useState('');
+  const [submittingRequest, setSubmittingRequest] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
   // Guards against double verification (React strict mode re-runs effects).
   const verifyAttempted = useRef(false);
@@ -104,6 +116,40 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
       setIsLoading(false);
     }
   };
+
+  const submitCancellation = async () => {
+    if (cancelReason.trim().length < 10) {
+      toast.error('Please tell us a little more about the reason');
+      return;
+    }
+    setSubmittingRequest(true);
+    try {
+      const response = await fetch(`/api/orders/${orderId}/cancellation`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: cancelType, reason: cancelReason.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error ?? 'Could not send your request');
+        return;
+      }
+      toast.success('Request sent — our team will review it');
+      setShowCancelForm(false);
+      setCancelReason('');
+      if (orderId) fetchOrderDetails(orderId);
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setSubmittingRequest(false);
+    }
+  };
+
+  const canRequestChange =
+    order &&
+    order.status !== 'Delivered' &&
+    order.status !== 'Completed' &&
+    order.status !== 'Cancelled';
 
   // Paystack's callback_url lands the customer back here with ?payment=return.
   // Close the payment loop client-side by verifying the transaction — the
@@ -412,6 +458,100 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {/* Cancellation / refund request */}
+        {canRequestChange && (
+          <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-8">
+            {order.cancellation ? (
+              <div>
+                <h3 className="text-lg font-bold text-[#1A0A5E]">
+                  {order.cancellation.type === 'REFUND' ? 'Refund request' : 'Cancellation request'}{' '}
+                  received
+                </h3>
+                <p className="mt-1 text-sm text-gray-600">
+                  Status:{' '}
+                  <span className="font-semibold">
+                    {order.cancellation.status.toLowerCase().replace(/_/g, ' ')}
+                  </span>
+                </p>
+                <p className="mt-2 text-sm text-gray-600">Reason: {order.cancellation.reason}</p>
+                {order.cancellation.adminNote && (
+                  <p className="mt-2 rounded-lg bg-slate-50 p-3 text-sm text-gray-700">
+                    From our team: {order.cancellation.adminNote}
+                  </p>
+                )}
+              </div>
+            ) : showCancelForm ? (
+              <div>
+                <h3 className="text-lg font-bold text-[#1A0A5E]">Request a change</h3>
+                <div className="mt-3 flex gap-2">
+                  {(['CANCEL', 'REFUND'] as const).map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setCancelType(type)}
+                      className={`min-h-11 rounded-xl border px-3 text-sm font-bold transition ${
+                        cancelType === type
+                          ? 'border-[#1A0A5E] bg-[#1A0A5E] text-white'
+                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {type === 'CANCEL' ? 'Cancel order' : 'Request refund'}
+                    </button>
+                  ))}
+                </div>
+                <label
+                  htmlFor="cancel-reason"
+                  className="mt-4 block text-xs font-bold uppercase tracking-wide text-slate-600"
+                >
+                  Reason
+                </label>
+                <textarea
+                  id="cancel-reason"
+                  value={cancelReason}
+                  onChange={(event) => setCancelReason(event.target.value)}
+                  rows={3}
+                  maxLength={500}
+                  placeholder="Tell us what happened so we can help quickly"
+                  className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#1A0A5E]"
+                />
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={submitCancellation}
+                    disabled={submittingRequest}
+                    className="min-h-11 flex-1 rounded-xl bg-[#1A0A5E] px-4 text-sm font-bold text-white disabled:opacity-60"
+                  >
+                    {submittingRequest ? 'Sending…' : 'Send request'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelForm(false)}
+                    className="min-h-11 flex-1 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-600"
+                  >
+                    Never mind
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-[#1A0A5E]">Need to change this order?</h3>
+                  <p className="mt-1 text-sm text-gray-600">
+                    Ask us to cancel it or request a refund.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCancelForm(true)}
+                  className="min-h-11 rounded-xl border border-[#1A0A5E] px-4 text-sm font-bold text-[#1A0A5E] hover:bg-[#1A0A5E]/5"
+                >
+                  Request cancellation or refund
+                </button>
+              </div>
+            )}
           </div>
         )}
 
