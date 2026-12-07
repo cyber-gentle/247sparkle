@@ -113,7 +113,7 @@ export async function getNigerianBanks(): Promise<BankInfo[]> {
       status: boolean;
       message: string;
       data: BankInfo[];
-    }>('/bank?country=NG');
+    }>('/bank?country=nigeria');
     return response.data.data;
   } catch (error: any) {
     throw new Error(`Failed to fetch banks: ${error.response?.data?.message || error.message}`);

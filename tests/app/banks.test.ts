@@ -44,6 +44,16 @@ describe('Banks API proxy', () => {
       expect(data.banks[0].name).toBe('Access Bank');
     });
 
+    it('falls back when Paystack returns an empty list', async () => {
+      paystackLib.getNigerianBanks.mockResolvedValue([]);
+
+      const response = await getBanks(new NextRequest('http://localhost/api/banks'));
+      const data = await response.json();
+      expect(response.status).toBe(200);
+      expect(data.fallback).toBe(true);
+      expect(data.banks.length).toBeGreaterThan(5);
+    });
+
     it('falls back to static bank list if Paystack API fails', async () => {
       paystackLib.getNigerianBanks.mockRejectedValue(new Error('Network error'));
 
