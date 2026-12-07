@@ -8,6 +8,7 @@ import {
   ON_SITE_STATUSES,
   type OrderStatus,
 } from '@/lib/order-state';
+import { partnerPayoutFromOrder } from '@/lib/commission-rates';
 import { RIDER_COMMISSION_KOBO } from '@/lib/commission-rates';
 
 type DatabaseTransaction = Prisma.TransactionClient;
@@ -345,7 +346,7 @@ export async function transitionPaidOrder({
     if (nextStatus === 'COMPLETED') {
       const completedOrder = await tx.order.findUnique({
         where: { id: orderId },
-        select: { riderId: true, totalKobo: true },
+        select: { riderId: true, partnerId: true, totalKobo: true, totalAmount: true },
       });
 
       const riderId = completedOrder?.riderId;
@@ -386,6 +387,36 @@ export async function transitionPaidOrder({
             entityId: riderId,
             userId: actorUserId,
             changes: JSON.stringify({ orderId, commissionKobo }),
+          },
+        });
+      }
+
+      // Partner payout ledger: the earning exists from completion, but stays
+      // PENDING until a successful Paystack transfer is recorded.
+      const partnerId = completedOrder?.partnerId;
+      if (partnerId) {
+        const payoutKobo = partnerPayoutFromOrder(
+          completedOrder?.totalKobo ?? 0,
+          completedOrder?.totalAmount ?? 0
+        );
+        await tx.commission.upsert({
+          where: { orderId_partnerId: { orderId, partnerId } },
+          update: {},
+          create: {
+            orderId,
+            partnerId,
+            amountKobo: payoutKobo,
+            amount: koboToNaira(payoutKobo),
+            status: 'PENDING',
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            action: 'PARTNER_PAYOUT_RECORDED',
+            entityType: 'PARTNER',
+            entityId: partnerId,
+            userId: actorUserId,
+            changes: JSON.stringify({ orderId, payoutKobo }),
           },
         });
       }

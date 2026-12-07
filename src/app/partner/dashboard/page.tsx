@@ -16,6 +16,7 @@ import {
 import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';
+import { koboToNaira } from '@/lib/money';
 import PartnerNavigation, { type PartnerView } from '../PartnerNavigation';
 
 interface PartnerProfile {
@@ -36,6 +37,24 @@ interface PartnerOrder {
   customer: { name: string; phone: string };
   rider: { name: string; phone: string } | null;
   itemCount: number;
+}
+
+interface PartnerEarnings {
+  available: boolean;
+  totalEarnedKobo: number;
+  paidKobo: number;
+  awaitingPaymentKobo: number;
+  completedOrders: {
+    id: string;
+    earnedKobo: number;
+    earnedAmount: number;
+    paymentStatus: 'PAID' | 'AWAITING';
+    paidAt: string | null;
+    completedAt: string;
+    payoutFailed: boolean;
+    customerName: string;
+    serviceType: string;
+  }[];
 }
 
 interface PartnerOrderDetail {
@@ -69,6 +88,10 @@ const PICKUP_LABELS: Record<string, string> = {
   ON_SITE: 'On-site service',
 };
 
+function formatNaira(kobo: number): string {
+  return `₦${koboToNaira(kobo).toLocaleString('en-NG')}`;
+}
+
 const ORDER_STATUS_COLORS: Record<string, string> = {
   RIDER_ASSIGNED: 'bg-blue-100 text-blue-700',
   PICKED_UP: 'bg-indigo-100 text-indigo-700',
@@ -94,6 +117,9 @@ export default function PartnerDashboardPage() {
   const [orderDetail, setOrderDetail] = useState<PartnerOrderDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(false);
+  const [earnings, setEarnings] = useState<PartnerEarnings | null>(null);
+  const [earningsLoading, setEarningsLoading] = useState(false);
+  const [earningsError, setEarningsError] = useState(false);
 
   useEffect(() => {
     const syncView = () => {
@@ -109,6 +135,10 @@ export default function PartnerDashboardPage() {
     fetchProfile();
     fetchOrders();
   }, []);
+
+  useEffect(() => {
+    if (view === 'earnings') fetchEarnings();
+  }, [view]);
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -151,6 +181,25 @@ export default function PartnerDashboardPage() {
       toast.error('Failed to load incoming orders');
     } finally {
       setOrdersLoading(false);
+    }
+  };
+
+  const fetchEarnings = async () => {
+    setEarningsLoading(true);
+    try {
+      const response = await fetch('/api/partner/earnings', { credentials: 'include' });
+      if (response.status === 401) {
+        router.push('/partner/login');
+        return;
+      }
+      if (!response.ok) throw new Error('Failed to load earnings');
+      const data = await response.json();
+      setEarnings(data);
+      setEarningsError(false);
+    } catch {
+      setEarningsError(true);
+    } finally {
+      setEarningsLoading(false);
     }
   };
 
@@ -240,7 +289,6 @@ export default function PartnerDashboardPage() {
   }
 
   const isApproved = partner?.approvalStatus === 'APPROVED';
-  const completedOrders = orderHistory.filter((order) => order.status === 'COMPLETED');
   const isSuspended = partner?.approvalStatus === 'SUSPENDED';
 
   return (
@@ -389,106 +437,104 @@ export default function PartnerDashboardPage() {
         )}
         {view === 'earnings' && !selectedOrderId && (
           <div className="space-y-4">
-            <section
-              aria-label="Sample earnings summary"
-              className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <h3 className="text-sm font-bold text-slate-700">Preview of how it will look</h3>
-                <span className="rounded-full bg-[#F5C200] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#1A0A5E]">
-                  Sample
-                </span>
+            {earningsLoading && !earnings ? (
+              <div className="flex justify-center rounded-2xl border border-slate-200 bg-white py-12 text-slate-400 shadow-sm">
+                <Loader className="animate-spin" size={24} />
               </div>
-              <p className="mt-1 text-xs text-slate-500">Illustration only. Not your earnings.</p>
-
-              <div className="mt-4 rounded-2xl bg-[#1A0A5E] p-5 text-white">
-                <p className="text-xs font-semibold text-indigo-100">Total earned</p>
-                <p className="mt-1 text-3xl font-extrabold tracking-tight">₦7,000</p>
-                <p className="mt-1 text-xs text-indigo-200">From completed orders</p>
+            ) : earningsError ? (
+              <div className="rounded-2xl border border-slate-200 bg-white py-10 text-center text-sm text-slate-600 shadow-sm">
+                <p>We couldn&apos;t load your earnings.</p>
+                <button
+                  type="button"
+                  className="mt-3 font-bold text-[#1A0A5E] underline"
+                  onClick={fetchEarnings}
+                >
+                  Try again
+                </button>
               </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                  <p className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
-                    <span className="h-2 w-2 rounded-full bg-green-600" aria-hidden="true" />
-                    Paid
+            ) : (
+              <>
+                <div className="rounded-2xl bg-[#1A0A5E] p-5 text-white shadow-sm">
+                  <p className="text-xs font-semibold text-indigo-100">Total earned</p>
+                  <p className="mt-1 text-3xl font-extrabold tracking-tight">
+                    {formatNaira(earnings?.totalEarnedKobo ?? 0)}
                   </p>
-                  <p className="mt-1.5 text-xl font-extrabold text-[#1A0A5E]">₦4,000</p>
+                  <p className="mt-1 text-xs text-indigo-200">From completed orders</p>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                  <p className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
-                    <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
-                    Awaiting payment
-                  </p>
-                  <p className="mt-1.5 text-xl font-extrabold text-[#1A0A5E]">₦3,000</p>
-                </div>
-              </div>
-              <p className="mt-3 text-center text-[11px] text-slate-400">Sample figures only</p>
-            </section>
 
-            <section
-              aria-label="Completed orders"
-              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
-            >
-              <div className="border-b border-slate-100 px-4 py-3 sm:px-6">
-                <h3 className="text-sm font-bold text-[#1A0A5E]">Completed orders</h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Orders count towards your earnings once completed.
-                </p>
-              </div>
-              {ordersLoading ? (
-                <div className="flex justify-center py-8 text-slate-400">
-                  <Loader className="animate-spin" size={22} />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                      <span className="h-2 w-2 rounded-full bg-green-600" aria-hidden="true" />
+                      Paid
+                    </p>
+                    <p className="mt-1.5 text-xl font-extrabold text-[#1A0A5E]">
+                      {formatNaira(earnings?.paidKobo ?? 0)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <p className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                      <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+                      Awaiting payment
+                    </p>
+                    <p className="mt-1.5 text-xl font-extrabold text-[#1A0A5E]">
+                      {formatNaira(earnings?.awaitingPaymentKobo ?? 0)}
+                    </p>
+                  </div>
                 </div>
-              ) : ordersError ? (
-                <div className="py-8 text-center text-sm text-slate-600">
-                  <p>We couldn&apos;t load your completed orders.</p>
-                  <button
-                    type="button"
-                    className="mt-3 font-bold text-[#1A0A5E] underline"
-                    onClick={() => {
-                      setOrdersLoading(true);
-                      fetchOrders();
-                    }}
-                  >
-                    Try again
-                  </button>
-                </div>
-              ) : completedOrders.length === 0 ? (
-                <p className="px-4 py-8 text-center text-sm text-slate-500 sm:px-6">
-                  No completed orders yet. Orders appear here once they&apos;re delivered.
-                </p>
-              ) : (
-                completedOrders.map((order) => (
-                  <button
-                    key={order.id}
-                    type="button"
-                    onClick={() => openOrder(order.id)}
-                    aria-label={`View details for ${formatOrderNumber(order.id)}`}
-                    className="flex w-full items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-left transition first:border-t-0 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1A0A5E] sm:px-6"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-[#1A0A5E]">
-                        {formatOrderNumber(order.id)}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        Completed {new Date(order.createdAt).toLocaleDateString()} ·{' '}
-                        {order.customer.name}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-slate-800">
-                        ₦{(order.partnerPayout ?? 0).toLocaleString('en-NG')}
-                      </p>
-                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#1A0A5E]">
-                        View details
-                        <ChevronRight size={12} aria-hidden="true" />
-                      </span>
-                    </div>
-                  </button>
-                ))
-              )}
-            </section>
+
+                <section
+                  aria-label="Completed orders"
+                  className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                >
+                  <div className="border-b border-slate-100 px-4 py-3 sm:px-6">
+                    <h3 className="text-sm font-bold text-[#1A0A5E]">Completed orders</h3>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Orders count towards your earnings once completed.
+                    </p>
+                  </div>
+                  {!earnings || earnings.completedOrders.length === 0 ? (
+                    <p className="px-4 py-8 text-center text-sm text-slate-500 sm:px-6">
+                      No completed orders yet. Orders appear here once they&apos;re delivered.
+                    </p>
+                  ) : (
+                    earnings.completedOrders.map((order) => (
+                      <button
+                        key={order.id}
+                        type="button"
+                        onClick={() => openOrder(order.id)}
+                        aria-label={`View details for ${formatOrderNumber(order.id)}`}
+                        className="flex w-full items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-left transition first:border-t-0 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1A0A5E] sm:px-6"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-[#1A0A5E]">
+                            {formatOrderNumber(order.id)}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            Completed {new Date(order.completedAt).toLocaleDateString()} ·{' '}
+                            {order.customerName}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-sm font-bold text-slate-800">
+                            {formatNaira(order.earnedKobo)}
+                          </p>
+                          <span
+                            className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              order.paymentStatus === 'PAID'
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-amber-100 text-amber-700'
+                            }`}
+                          >
+                            {order.paymentStatus === 'PAID' ? 'Paid' : 'Awaiting payment'}
+                          </span>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </section>
+              </>
+            )}
           </div>
         )}
         {view === 'orders' && !selectedOrderId && (
