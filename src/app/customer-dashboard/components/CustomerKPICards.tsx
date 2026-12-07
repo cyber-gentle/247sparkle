@@ -62,15 +62,13 @@ export default function CustomerKPICards({
   ];
 
   return (
-    <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
       {kpis.map((kpi) => {
         const Icon = kpi.icon;
         return (
           <div
             key={kpi.id}
-            className={`bg-white rounded-2xl p-5 border shadow-card hover:shadow-card-hover transition-all duration-300 ${
-              kpi.trend === 'alert' ? 'border-amber-200 bg-amber-50/30' : 'border-gray-100'
-            }`}
+            className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-sm"
           >
             <div className="flex items-start justify-between mb-3">
               <div
@@ -78,18 +76,13 @@ export default function CustomerKPICards({
               >
                 <Icon size={18} className={kpi.iconColor} />
               </div>
-              {kpi.trend === 'positive' && (
-                <span className="text-[10px] font-bold text-green-600 bg-green-50 px-2 py-0.5 rounded-full">
-                  Verified
-                </span>
-              )}
               {kpi.trend === 'alert' && (
-                <span className="text-[10px] font-bold text-amber-600 bg-amber-100 px-2 py-0.5 rounded-full animate-pulse">
-                  Live
+                <span className="text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-1 rounded-full">
+                  Active
                 </span>
               )}
             </div>
-            <div className="text-2xl font-extrabold text-[#1A0A5E] font-mono-nums mb-1">
+            <div className="break-words text-xl sm:text-2xl font-extrabold text-[#1A0A5E] tabular-nums mb-1">
               {kpi.value}
             </div>
             <div className="text-xs font-semibold text-gray-500 mb-0.5">{kpi.label}</div>
