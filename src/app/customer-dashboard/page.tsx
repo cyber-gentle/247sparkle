@@ -89,13 +89,13 @@ export default function CustomerDashboardPage() {
       {/* Main Content */}
       <div
         className={`min-w-0 flex-1 flex flex-col min-h-screen transition-all duration-300 ${
-          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-56'
+          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-44'
         }`}
       >
         {/* Topbar */}
         <div
           className={`fixed top-0 left-0 right-0 z-30 h-16 bg-white border-b border-gray-100 flex items-center justify-between px-4 sm:px-6 transition-all duration-300 ${
-            sidebarCollapsed ? 'lg:left-16' : 'lg:left-56'
+            sidebarCollapsed ? 'lg:left-16' : 'lg:left-44'
           }`}
         >
           <CustomerTopbar sidebarCollapsed={sidebarCollapsed} customerName={customer?.fullName} />

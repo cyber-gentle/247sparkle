@@ -12,9 +12,9 @@ describe('customer dashboard responsive shell', () => {
   it('uses desktop-only sidebar offsets and mobile bottom navigation', () => {
     const page = read('src/app/customer-dashboard/page.tsx');
     expect(page).toContain('lg:ml-16');
-    expect(page).toContain('lg:ml-56');
+    expect(page).toContain('lg:ml-44');
     expect(page).toContain('lg:left-16');
-    expect(page).toContain('lg:left-56');
+    expect(page).toContain('lg:left-44');
     expect(page).toContain('<CustomerMobileNav />');
     expect(page).not.toContain('style={{ marginLeft:');
   });
