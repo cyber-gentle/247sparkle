@@ -17,6 +17,7 @@ import {
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
 import CustomerOrderProgress from '../CustomerOrderProgress';
+import RiderContact from '../RiderContact';
 
 interface OrderDetails {
   id: string;
@@ -38,14 +39,7 @@ interface OrderDetails {
     subtotal: number;
     isWhiteGroup: boolean;
   }>;
-  rider?: {
-    id: string;
-    phone?: string;
-    fullName?: string;
-    latitude?: number | null;
-    longitude?: number | null;
-    lastLocationUpdate?: string | null;
-  };
+  rider?: { fullName: string; phone: string | null } | null;
   certificate?: {
     certificateNumber: string;
     issuedAt: string;
@@ -69,16 +63,8 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
     });
   }, [params]);
 
-  // Poll while the order is actively moving (rider en route in either
-  // direction): a refresh keeps the status timeline live without a socket
-  // server. Terminal and pre-payment states stop the polling.
-  const isActive =
-    order?.status === 'RIDER_ASSIGNED' ||
-    order?.status === 'PICKED_UP' ||
-    order?.status === 'IN_CLEANING' ||
-    order?.status === 'OUT_FOR_DELIVERY' ||
-    order?.status === 'SCHEDULED' ||
-    order?.status === 'IN_PROGRESS';
+  // Refresh the order status and assigned contact while the order is active.
+  const isActive = order?.status === 'IN_PROGRESS';
 
   useEffect(() => {
     if (!orderId || !isActive) return;
@@ -349,6 +335,8 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
             />
           </div>
         </div>
+
+        <RiderContact rider={order.rider} />
 
         {/* Order Items */}
         {order.items && order.items.length > 0 && (

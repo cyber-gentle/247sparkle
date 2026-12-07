@@ -99,6 +99,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             deliveryAddress: order.deliveryAddress,
             scheduledDate: order.scheduledDate,
             scheduledTime: order.scheduledTime,
+            rider: order.rider
+              ? { fullName: order.rider.user.fullName, phone: order.rider.user.phone }
+              : null,
             items: order.items.map((item) => ({
               id: item.id,
               itemName: item.itemName,

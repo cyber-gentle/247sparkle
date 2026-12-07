@@ -68,7 +68,7 @@ describe('GET /api/orders/[id] (order detail payload)', () => {
     vi.useRealTimers();
   });
 
-  it('returns a simplified status without rider or partner details to the order owner', async () => {
+  it('returns only rider contact details and a simplified status to the order owner', async () => {
     db.order.findUnique.mockResolvedValue(
       orderRecord({
         partner: {
@@ -84,10 +84,18 @@ describe('GET /api/orders/[id] (order detail payload)', () => {
     expect(response.status).toBe(200);
     expect(data.order.status).toBe('IN_PROGRESS');
     expect(data.order.progressStage).toBe('IN_PROGRESS');
-    expect(data.order).not.toHaveProperty('rider');
+    expect(data.order.rider).toEqual({ fullName: 'Test Rider', phone: '08034567890' });
     expect(data.order).not.toHaveProperty('partner');
     expect(JSON.stringify(data.order)).not.toContain('OUT_FOR_DELIVERY');
     expect(JSON.stringify(data.order)).not.toContain('7.2081');
+  });
+
+  it('returns no rider contact when none is assigned', async () => {
+    db.order.findUnique.mockResolvedValue(orderRecord({ rider: null }));
+    const response = await getOrderDetails(customerRequest(), routeParams());
+    const data = await response.json();
+    expect(response.status).toBe(200);
+    expect(data.order.rider).toBeNull();
   });
 
   it('keeps operational status and rider details available to an administrator', async () => {
