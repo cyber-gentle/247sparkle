@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import {
   Clock,
   ShieldAlert,
-  Power,
   Loader,
   LogOut,
   Package,
@@ -108,7 +107,6 @@ export default function PartnerDashboardPage() {
   const router = useRouter();
   const [partner, setPartner] = useState<PartnerProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isTogglingWorkload, setIsTogglingWorkload] = useState(false);
   const [activeOrders, setActiveOrders] = useState<PartnerOrder[]>([]);
   const [orderHistory, setOrderHistory] = useState<PartnerOrder[]>([]);
   const [view, setView] = useState<PartnerView>('home');
@@ -291,27 +289,6 @@ export default function PartnerDashboardPage() {
     }
   };
 
-  const toggleWorkload = async () => {
-    if (!partner || partner.approvalStatus !== 'APPROVED') return;
-    setIsTogglingWorkload(true);
-    try {
-      const newStatus = partner.workloadStatus === 'AVAILABLE' ? 'BUSY' : 'AVAILABLE';
-      const response = await fetch('/api/partner/profile', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ workloadStatus: newStatus }),
-      });
-      if (!response.ok) throw new Error('Failed to update workload');
-      setPartner({ ...partner, workloadStatus: newStatus });
-      toast.success(`Status set to ${newStatus === 'AVAILABLE' ? 'Available' : 'Busy'}`);
-    } catch {
-      toast.error('Failed to update workload status');
-    } finally {
-      setIsTogglingWorkload(false);
-    }
-  };
-
   if (isLoading) {
     return (
       <main className="min-h-screen flex items-center justify-center">
@@ -411,47 +388,28 @@ export default function PartnerDashboardPage() {
           </div>
         )}
 
-        {/* Workload toggle */}
-        {view === 'home' && (
-          <div
-            className={`bg-white rounded-2xl border p-4 sm:p-6 shadow-sm ${!isApproved ? 'opacity-60 border-gray-100' : 'border-gray-200'}`}
+        {/* Shop status (read-only — change it in Profile) */}
+        {view === 'home' && isApproved && (
+          <a
+            href="#profile"
+            onClick={(event) => {
+              event.preventDefault();
+              router.push('/partner/profile');
+            }}
+            className="inline-flex w-fit items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm transition hover:border-slate-300"
+            aria-label="Shop availability — manage in Profile"
           >
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <h2 className="text-lg font-bold text-[#1A0A5E] flex items-center gap-2">
-                  <Power size={20} />
-                  Workload Status
-                </h2>
-                <p className="text-sm text-gray-600 mt-1">
-                  {!isApproved
-                    ? 'Available after account approval'
-                    : partner?.workloadStatus === 'AVAILABLE'
-                      ? 'You are accepting new orders'
-                      : 'You are not accepting new orders'}
-                </p>
-              </div>
-              <button
-                onClick={toggleWorkload}
-                role="switch"
-                aria-label="Accepting new orders"
-                aria-checked={partner?.workloadStatus === 'AVAILABLE' && isApproved}
-                disabled={isTogglingWorkload || !isApproved}
-                className={`relative inline-flex h-8 w-16 shrink-0 items-center rounded-full transition ${
-                  partner?.workloadStatus === 'AVAILABLE' && isApproved
-                    ? 'bg-green-500'
-                    : 'bg-gray-300'
-                } disabled:cursor-not-allowed`}
-              >
-                <span
-                  className={`inline-block h-6 w-6 transform rounded-full bg-white transition ${
-                    partner?.workloadStatus === 'AVAILABLE' && isApproved
-                      ? 'translate-x-9'
-                      : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-          </div>
+            <span
+              className={`h-2 w-2 rounded-full ${
+                partner?.workloadStatus === 'AVAILABLE' ? 'bg-green-500' : 'bg-slate-400'
+              }`}
+              aria-hidden="true"
+            />
+            {partner?.workloadStatus === 'AVAILABLE'
+              ? 'Open for new orders'
+              : 'Closed to new orders'}
+            <span className="font-medium text-slate-400">· Manage in Profile</span>
+          </a>
         )}
 
         {view === 'home' && (

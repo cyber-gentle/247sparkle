@@ -23,6 +23,7 @@ import {
   Copy,
   Check,
   AlertTriangle,
+  Power,
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { toast } from 'sonner';
@@ -74,6 +75,8 @@ export default function PartnerProfilePage() {
   const [approvalStatus, setApprovalStatus] = useState('PENDING');
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
   const [useCustomBank, setUseCustomBank] = useState(false);
+  const [workloadStatus, setWorkloadStatus] = useState<'AVAILABLE' | 'BUSY'>('AVAILABLE');
+  const [isTogglingAvailability, setIsTogglingAvailability] = useState(false);
 
   const isApproved = approvalStatus === 'APPROVED';
 
@@ -137,6 +140,7 @@ export default function PartnerProfilePage() {
         setApprovalStatus(p.approvalStatus);
         setSelectedDays(Array.isArray(p.daysOfOpening) ? p.daysOfOpening : []);
         setTwoFactorEnabled(Boolean(p.twoFactorEnabled));
+        setWorkloadStatus(p.workloadStatus === 'BUSY' ? 'BUSY' : 'AVAILABLE');
         if (p.bankName && !NIGERIAN_BANKS.find((b) => b.name === p.bankName)) {
           setUseCustomBank(true);
         }
@@ -273,6 +277,29 @@ export default function PartnerProfilePage() {
       toast.error('Failed to update profile');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const toggleAvailability = async () => {
+    if (!isApproved) return;
+    const next = workloadStatus === 'AVAILABLE' ? 'BUSY' : 'AVAILABLE';
+    setIsTogglingAvailability(true);
+    try {
+      const response = await fetch('/api/partner/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ workloadStatus: next }),
+      });
+      if (!response.ok) throw new Error('Failed to update availability');
+      setWorkloadStatus(next);
+      toast.success(
+        next === 'AVAILABLE' ? 'Shop is open for new orders' : 'Shop is closed to new orders'
+      );
+    } catch {
+      toast.error('Failed to update shop availability');
+    } finally {
+      setIsTogglingAvailability(false);
     }
   };
 
@@ -515,6 +542,58 @@ export default function PartnerProfilePage() {
             </button>
           </form>
         </div>
+
+        {/* Shop availability */}
+        <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-[#1A0A5E]">
+            <Power size={20} /> Shop availability
+          </h2>
+          <p className="mt-1 text-sm text-gray-600">
+            When your shop is closed to new orders, completed jobs you already accepted are
+            unaffected.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="flex items-center gap-3">
+              <span
+                className={`h-2.5 w-2.5 rounded-full ${workloadStatus === 'AVAILABLE' && isApproved ? 'bg-green-500' : 'bg-slate-400'}`}
+                aria-hidden="true"
+              />
+              <div>
+                <p className="text-sm font-bold text-[#1A0A5E]">
+                  {!isApproved
+                    ? 'Available after approval'
+                    : workloadStatus === 'AVAILABLE'
+                      ? 'Open for new orders'
+                      : 'Closed to new orders'}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {!isApproved
+                    ? 'You can open your shop once your account is approved.'
+                    : workloadStatus === 'AVAILABLE'
+                      ? 'New laundry jobs can be routed to your shop.'
+                      : 'You will not receive new jobs until you reopen.'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={toggleAvailability}
+              role="switch"
+              aria-label="Open for new orders"
+              aria-checked={workloadStatus === 'AVAILABLE' && isApproved}
+              disabled={isTogglingAvailability || !isApproved}
+              className={`relative inline-flex h-8 w-16 shrink-0 items-center rounded-full transition ${
+                workloadStatus === 'AVAILABLE' && isApproved ? 'bg-green-500' : 'bg-gray-300'
+              } disabled:cursor-not-allowed`}
+            >
+              <span
+                className={`inline-block h-6 w-6 transform rounded-full bg-white transition ${
+                  workloadStatus === 'AVAILABLE' && isApproved ? 'translate-x-9' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+        </section>
 
         {/* Bank Information */}
         <details className="group rounded-2xl border border-gray-200 bg-white shadow-sm">
