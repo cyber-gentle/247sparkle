@@ -29,13 +29,18 @@ export async function expirePartnerResponses(now: Date = new Date()): Promise<Ex
       partnerId: { not: null },
       partnerAcceptedAt: null,
       partnerRejectedAt: null,
-      partnerResponseDueAt: { lt: now },
+      // A routed order with no deadline at all is swept too. That covers
+      // orders routed before the deadline column existed, and any path that
+      // forgot to stamp one: without this they would wait forever, because
+      // NULL < now() is never true.
+      OR: [{ partnerResponseDueAt: { lt: now } }, { partnerResponseDueAt: null }],
     },
     select: {
       id: true,
       status: true,
       partnerId: true,
       declinedPartnerIds: true,
+      partnerResponseDueAt: true,
     },
     orderBy: { partnerResponseDueAt: 'asc' },
     take: 200,
@@ -63,13 +68,15 @@ export async function expirePartnerResponses(now: Date = new Date()): Promise<Ex
         partnerId: order.partnerId,
         partnerAcceptedAt: null,
         partnerRejectedAt: null,
-        partnerResponseDueAt: { lt: now },
+        OR: [{ partnerResponseDueAt: { lt: now } }, { partnerResponseDueAt: null }],
       },
       data: {
         partnerId: null,
         partnerAcceptedAt: null,
         partnerRejectedAt: now,
-        partnerRejectReason: 'Response window lapsed',
+        partnerRejectReason: order.partnerResponseDueAt
+          ? 'Response window lapsed'
+          : 'No response window recorded',
         partnerResponseDueAt: null,
         declinedPartnerIds: { set: [...new Set([...order.declinedPartnerIds, order.partnerId])] },
       },

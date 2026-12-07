@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
+import { PARTNER_RESPONSE_WINDOW_MS } from '@/lib/order-state';
 
 const assignPartnerSchema = z.object({
   partnerId: z.string().min(1, 'partnerId is required'),
@@ -80,7 +81,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           paymentStatus: 'PAID',
           status: { in: ['PICKED_UP', 'IN_CLEANING'] },
         },
-        data: { partnerId },
+        data: {
+          partnerId,
+          // Manual routing starts the same response clock as automatic
+          // routing; without it the expiry sweep could never see this order.
+          partnerResponseDueAt: new Date(Date.now() + PARTNER_RESPONSE_WINDOW_MS),
+          partnerAcceptedAt: null,
+          partnerRejectedAt: null,
+          partnerRejectReason: null,
+        },
       });
 
       if (assignment.count !== 1) {

@@ -44,7 +44,11 @@ describe('expirePartnerResponses', () => {
     expect(where.partnerAcceptedAt).toBeNull();
     expect(where.partnerRejectedAt).toBeNull();
     expect(where.partnerId).toEqual({ not: null });
-    expect(where.partnerResponseDueAt).toEqual({ lt: NOW });
+    // either genuinely overdue, or never given a deadline at all
+    expect(where.OR).toEqual([
+      { partnerResponseDueAt: { lt: NOW } },
+      { partnerResponseDueAt: null },
+    ]);
     // Accepted orders must never be swept away from a partner.
     expect(where.status.in).toContain('IN_CLEANING');
   });
@@ -110,6 +114,20 @@ describe('expirePartnerResponses', () => {
     expect(result.skipped).toBe(1);
     expect(result.rerouted).toBe(0);
     expect(db.order.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('sweeps an order that was routed without any deadline', async () => {
+    db.order.findMany.mockResolvedValue([overdueOrder({ partnerResponseDueAt: null })]);
+    db.partner.findMany.mockResolvedValue([
+      { id: 'partner-next', businessName: 'Next Shop', _count: { assignedOrders: 0 } },
+    ]);
+
+    const result = await expirePartnerResponses(NOW);
+
+    // otherwise NULL < now() is never true and this order would wait forever
+    expect(result.rerouted).toBe(1);
+    const release = db.order.updateMany.mock.calls[0][0];
+    expect(release.data.partnerRejectReason).toBe('No response window recorded');
   });
 
   it('does nothing at all when no order is overdue', async () => {
