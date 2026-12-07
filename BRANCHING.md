@@ -15,6 +15,8 @@ can be reverted as a unit.
 | 7 | `feat/saved-addresses` | Saved address chips at checkout | `feat/live-refresh` |
 | 8 | `feat/partner-portal` | 6 commits — shop availability, home sections, Payouts card, mobile layout | `feat/saved-addresses` |
 | 9 | `fix/partner-order-lifecycle` | 4 commits — response-window expiry sweep, decline reasons, routing notices, admin Pay button | `feat/partner-portal` |
+| 10 | `fix/routing-deadline-coverage` | Manual assignment starts the response clock; sweep covers orders with no deadline | `fix/partner-order-lifecycle` |
+| 11 | `fix/migration-rls` | Row level security on the two new tables | `fix/routing-deadline-coverage` |
 
 `backup/pre-split` holds the pre-restructure tip (`4480c44`) for comparison.
 
@@ -26,6 +28,17 @@ can be reverted as a unit.
 - 270 commits, all authored and committed by `cyber-gentle <info.abdavid@gmail.com>`, no trailers.
 - `tsc --noEmit` clean and 374/374 tests pass on `main`.
 
+## Database
+
+All migrations through `20261208_partner_response_expiry` are applied to the
+live Supabase project `jfmomukpcdpdmlitgwbu`. Two tables created in production
+(`cancellation_requests`, `partner_payout_batches`) had row level security
+disabled; it is now enabled in both the database and the migration files.
+
+Still required before the scheduled jobs work: set `CRON_SECRET` in Render.
+Both cron routes fail closed when it is unset, so the payout cron and the
+response sweep stay inert until it is configured.
+
 ## Pushing
 
 History was rewritten, so the first push must be:
@@ -34,6 +47,7 @@ History was rewritten, so the first push must be:
     git push origin fix/payments-and-security feat/customer-portal \
         fix/partner-order-response feat/cancellation-requests \
         feat/payout-notifications feat/live-refresh feat/saved-addresses \
-        feat/partner-portal fix/partner-order-lifecycle
+        feat/partner-portal fix/partner-order-lifecycle \
+        fix/routing-deadline-coverage fix/migration-rls
 
 Anyone with an existing clone has to re-clone rather than pull.
