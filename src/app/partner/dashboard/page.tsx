@@ -140,12 +140,7 @@ export default function PartnerDashboardPage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({
-          businessName: partner.businessName,
-          ownerName: partner.ownerName,
-          address: '',
-          workloadStatus: newStatus,
-        }),
+        body: JSON.stringify({ workloadStatus: newStatus }),
       });
       if (!response.ok) throw new Error('Failed to update workload');
       setPartner({ ...partner, workloadStatus: newStatus });

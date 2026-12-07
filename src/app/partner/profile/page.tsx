@@ -26,7 +26,6 @@ import {
 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { toast } from 'sonner';
-import AppLogo from '@/components/ui/AppLogo';
 import PasswordField, { PASSWORD_MIN_LENGTH } from '@/components/ui/PasswordField';
 import PartnerNavigation from '../PartnerNavigation';
 
@@ -41,10 +40,10 @@ const PROFILE_PASSWORD_LABEL_CLASS = 'block text-sm font-semibold text-gray-700 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const profileSchema = z.object({
-  businessName: z.string().min(2),
-  ownerName: z.string().min(2),
-  phone: z.string().min(10),
-  address: z.string().min(5),
+  businessName: z.string(),
+  ownerName: z.string(),
+  phone: z.string(),
+  address: z.string(),
   openingTime: z.string().optional(),
   closingTime: z.string().optional(),
   bankName: z.string().optional(),
@@ -245,7 +244,7 @@ export default function PartnerProfilePage() {
     }
   };
 
-  const onSubmitProfile = async (data: ProfileFormData) => {
+  const onSubmitProfile = async (data: ProfileFormData, section: 'hours' | 'bank') => {
     if (!isApproved) return;
     setIsSaving(true);
     try {
@@ -253,7 +252,20 @@ export default function PartnerProfilePage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ ...data, daysOfOpening: selectedDays }),
+        body: JSON.stringify(
+          section === 'hours'
+            ? {
+                openingTime: data.openingTime,
+                closingTime: data.closingTime,
+                daysOfOpening: selectedDays,
+              }
+            : {
+                bankName: data.bankName,
+                bankCode: data.bankCode,
+                accountNumber: data.accountNumber,
+                accountName: data.accountName,
+              }
+        ),
       });
       if (!response.ok) throw new Error('Failed to update profile');
       toast.success('Profile updated successfully');
@@ -308,17 +320,21 @@ export default function PartnerProfilePage() {
   const fieldClass = (hasError = false, disabled = false) =>
     `w-full px-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent ${
       hasError ? 'border-red-400' : 'border-gray-300'
-    } ${disabled ? 'bg-gray-100 cursor-not-allowed text-gray-400' : ''}`;
+    } ${disabled ? 'bg-gray-100 text-slate-600' : ''}`;
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-purple-50 pb-24 sm:pb-0">
       <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center gap-4">
-          <Link href="/partner/dashboard" className="text-gray-600 hover:text-[#1A0A5E]">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-3">
+          <Link
+            href="/partner/dashboard"
+            aria-label="Back to partner dashboard"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-[#1A0A5E]"
+          >
             <ArrowLeft size={20} />
           </Link>
-          <AppLogo size={32} src="/images/logo.jpeg" />
-          <h1 className="text-xl font-bold text-[#1A0A5E]">Business Profile</h1>
+
+          <h1 className="text-base sm:text-xl font-bold text-[#1A0A5E]">Business Profile</h1>
           <span
             className={`ml-auto text-xs font-bold px-3 py-1 rounded-full ${
               isApproved
@@ -333,7 +349,18 @@ export default function PartnerProfilePage() {
         </div>
       </header>
 
-      <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-4 sm:space-y-6">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#8b779f]">
+            Your account
+          </p>
+          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#1A0A5E]">
+            Business profile
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Manage your business hours, payout details and security.
+          </p>
+        </div>
         {/* Status banners */}
         {approvalStatus === 'PENDING' && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-4">
@@ -364,12 +391,15 @@ export default function PartnerProfilePage() {
         )}
 
         {/* Business Information */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-sm">
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 shadow-sm">
           <h2 className="text-lg font-bold text-[#1A0A5E] mb-6 flex items-center gap-2">
             <Store size={20} />
             Business Information
           </h2>
-          <form onSubmit={handleSubmit(onSubmitProfile)} className="space-y-4">
+          <form
+            onSubmit={handleSubmit((data) => onSubmitProfile(data, 'hours'))}
+            className="space-y-4"
+          >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-1">
@@ -378,8 +408,9 @@ export default function PartnerProfilePage() {
                 <input
                   type="text"
                   {...register('businessName')}
-                  disabled={!isApproved}
-                  className={fieldClass(!!errors.businessName, !isApproved)}
+                  readOnly
+                  aria-readonly="true"
+                  className={fieldClass(!!errors.businessName, true)}
                 />
                 {errors.businessName && (
                   <p className="text-red-500 text-sm mt-1">{errors.businessName.message}</p>
@@ -390,8 +421,9 @@ export default function PartnerProfilePage() {
                 <input
                   type="text"
                   {...register('ownerName')}
-                  disabled={!isApproved}
-                  className={fieldClass(!!errors.ownerName, !isApproved)}
+                  readOnly
+                  aria-readonly="true"
+                  className={fieldClass(!!errors.ownerName, true)}
                 />
                 {errors.ownerName && (
                   <p className="text-red-500 text-sm mt-1">{errors.ownerName.message}</p>
@@ -403,8 +435,9 @@ export default function PartnerProfilePage() {
               <input
                 type="tel"
                 {...register('phone')}
-                disabled={!isApproved}
-                className={fieldClass(!!errors.phone, !isApproved)}
+                readOnly
+                aria-readonly="true"
+                className={fieldClass(!!errors.phone, true)}
               />
               {errors.phone && <p className="text-red-500 text-sm mt-1">{errors.phone.message}</p>}
             </div>
@@ -414,15 +447,26 @@ export default function PartnerProfilePage() {
               </label>
               <textarea
                 {...register('address')}
+                readOnly
                 rows={2}
-                disabled={!isApproved}
-                className={fieldClass(!!errors.address, !isApproved)}
+                aria-readonly="true"
+                className={fieldClass(!!errors.address, true)}
               />
               {errors.address && (
                 <p className="text-red-500 text-sm mt-1">{errors.address.message}</p>
               )}
             </div>
 
+            <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+              For corrections to your business name, owner name, phone or address,{' '}
+              <a
+                className="font-semibold text-[#1A0A5E] underline"
+                href="mailto:info.247sparkle@gmail.com"
+              >
+                contact support
+              </a>
+              . These details cannot be edited here.
+            </p>
             {/* Operating Hours */}
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -475,414 +519,434 @@ export default function PartnerProfilePage() {
             <button
               type="submit"
               disabled={isSaving || !isApproved}
-              className="rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50 disabled:cursor-not-allowed sm:w-auto"
             >
               <Save size={16} />
-              {isSaving ? 'Saving...' : 'Save Changes'}
+              {isSaving ? 'Saving...' : 'Save business hours'}
             </button>
           </form>
         </div>
 
         {/* Bank Information */}
-        <div
-          className={`bg-white rounded-2xl border p-8 shadow-sm ${!isApproved ? 'border-gray-100' : 'border-gray-200'}`}
-        >
-          <h2
-            className={`text-lg font-bold mb-2 flex items-center gap-2 ${isApproved ? 'text-[#1A0A5E]' : 'text-gray-400'}`}
+        <details className="group rounded-2xl border border-gray-200 bg-white shadow-sm">
+          <summary className="cursor-pointer list-none px-5 py-4 font-bold text-[#1A0A5E] flex items-center gap-3">
+            <Banknote size={20} /> Bank information{' '}
+            <span className="ml-auto text-slate-400 group-open:rotate-90">›</span>
+          </summary>
+          <div
+            className={`bg-white rounded-2xl border p-5 sm:p-8 shadow-sm ${!isApproved ? 'border-gray-100' : 'border-gray-200'}`}
           >
-            <Banknote size={20} />
-            Bank Information
-          </h2>
-          {!isApproved && (
-            <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2 mb-4">
-              Bank details can only be submitted after your account is approved.
-            </p>
-          )}
-          <form onSubmit={handleSubmit(onSubmitProfile)} className="space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-1">
-                  <Building2 size={14} /> Bank Name
-                </label>
-                {!useCustomBank ? (
-                  <select
-                    {...register('bankName')}
-                    disabled={!isApproved}
-                    onChange={(e) => {
-                      if (e.target.value === '__other__') {
-                        setUseCustomBank(true);
-                        setValue('bankName', '');
-                        setValue('bankCode', '');
-                      } else {
-                        const bank = NIGERIAN_BANKS.find((b) => b.name === e.target.value);
-                        setValue('bankCode', bank?.code ?? '');
-                      }
-                    }}
-                    className={fieldClass(false, !isApproved)}
-                  >
-                    <option value="">Select Bank</option>
-                    {NIGERIAN_BANKS.map((b) => (
-                      <option key={b.code} value={b.name}>
-                        {b.name}
-                      </option>
-                    ))}
-                    <option value="__other__">Other (type manually)</option>
-                  </select>
-                ) : (
-                  <div className="flex gap-2 items-center">
-                    <input
-                      type="text"
+            <h2
+              className={`text-lg font-bold mb-2 flex items-center gap-2 ${isApproved ? 'text-[#1A0A5E]' : 'text-gray-400'}`}
+            >
+              <Banknote size={20} />
+              Bank Information
+            </h2>
+            {!isApproved && (
+              <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-4 py-2 mb-4">
+                Bank details can only be submitted after your account is approved.
+              </p>
+            )}
+            <form
+              onSubmit={handleSubmit((data) => onSubmitProfile(data, 'bank'))}
+              className="space-y-4"
+            >
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-1">
+                    <Building2 size={14} /> Bank Name
+                  </label>
+                  {!useCustomBank ? (
+                    <select
                       {...register('bankName')}
                       disabled={!isApproved}
-                      placeholder="Enter full bank name"
+                      onChange={(e) => {
+                        if (e.target.value === '__other__') {
+                          setUseCustomBank(true);
+                          setValue('bankName', '');
+                          setValue('bankCode', '');
+                        } else {
+                          const bank = NIGERIAN_BANKS.find((b) => b.name === e.target.value);
+                          setValue('bankCode', bank?.code ?? '');
+                        }
+                      }}
                       className={fieldClass(false, !isApproved)}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUseCustomBank(false);
-                        setValue('bankName', '');
-                        setValue('bankCode', '');
-                      }}
-                      className="shrink-0 text-xs text-[#CC0000] hover:underline whitespace-nowrap"
                     >
-                      Use list
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-1">
-                  <CreditCard size={14} /> Bank Code
-                </label>
-                <input
-                  type="text"
-                  {...register('bankCode')}
-                  disabled={!isApproved || !useCustomBank}
-                  placeholder={useCustomBank ? 'Enter bank code (optional)' : 'Auto-filled'}
-                  className={fieldClass(false, !isApproved || !useCustomBank)}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1">
-                  Account Number
-                </label>
-                <input
-                  type="text"
-                  {...register('accountNumber')}
-                  disabled={!isApproved}
-                  maxLength={10}
-                  placeholder="10 digits"
-                  className={fieldClass(false, !isApproved)}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-1">
-                  <User size={14} /> Account Name
-                </label>
-                <input
-                  type="text"
-                  {...register('accountName')}
-                  disabled={!isApproved}
-                  className={fieldClass(false, !isApproved)}
-                />
-              </div>
-            </div>
-            <button
-              type="submit"
-              disabled={isSaving || !isApproved}
-              className="rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isSaving ? 'Saving...' : 'Update Bank Info'}
-            </button>
-          </form>
-        </div>
-
-        {/* Change Password */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-sm">
-          <h2 className="text-lg font-bold text-[#1A0A5E] mb-6 flex items-center gap-2">
-            <Lock size={20} />
-            Change Password
-          </h2>
-          <form onSubmit={handleSubmitPassword(onSubmitPassword)} className="space-y-4">
-            <PasswordField
-              {...registerPassword('currentPassword')}
-              id="currentPassword"
-              label="Current Password"
-              autoComplete="current-password"
-              error={passwordErrors.currentPassword?.message}
-              inputClassName={PROFILE_PASSWORD_INPUT_CLASS}
-              labelClassName={PROFILE_PASSWORD_LABEL_CLASS}
-            />
-            <PasswordField
-              {...registerPassword('newPassword')}
-              id="newPassword"
-              label="New Password"
-              minLength={PASSWORD_MIN_LENGTH}
-              autoComplete="new-password"
-              showRequirement
-              error={passwordErrors.newPassword?.message}
-              inputClassName={PROFILE_PASSWORD_INPUT_CLASS}
-              labelClassName={PROFILE_PASSWORD_LABEL_CLASS}
-            />
-            <PasswordField
-              {...registerPassword('confirmPassword')}
-              id="confirmPassword"
-              label="Confirm New Password"
-              minLength={PASSWORD_MIN_LENGTH}
-              autoComplete="new-password"
-              matchValue={newPasswordValue}
-              error={passwordErrors.confirmPassword?.message}
-              inputClassName={PROFILE_PASSWORD_INPUT_CLASS}
-              labelClassName={PROFILE_PASSWORD_LABEL_CLASS}
-            />
-            <button
-              type="submit"
-              disabled={isChangingPassword}
-              className="rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50"
-            >
-              {isChangingPassword ? 'Changing...' : 'Change Password'}
-            </button>
-          </form>
-        </div>
-
-        {/* Two-Factor Authentication (2FA) */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#1A0A5E]/10 flex items-center justify-center text-[#1A0A5E]">
-                <ShieldCheck size={22} />
-              </div>
-              <div>
-                <h2 className="text-lg font-bold text-[#1A0A5E]">
-                  Two-Factor Authentication (2FA)
-                </h2>
-                <p className="text-xs text-gray-500">
-                  Add an extra layer of security to protect your account and payouts
-                </p>
-              </div>
-            </div>
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold w-fit ${
-                twoFactorEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  twoFactorEnabled ? 'bg-emerald-500' : 'bg-slate-400'
-                }`}
-              />
-              {twoFactorEnabled ? 'Active' : 'Disabled'}
-            </span>
-          </div>
-
-          {twoFactorEnabled ? (
-            <div className="space-y-4">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-start gap-3">
-                <ShieldCheck size={20} className="text-emerald-600 flex-shrink-0 mt-0.5" />
-                <div className="text-sm">
-                  <p className="font-semibold text-emerald-900">Your account is secured with 2FA</p>
-                  <p className="text-emerald-700 mt-0.5 leading-relaxed">
-                    Whenever you sign in, you will be prompted for a 6-digit code from your
-                    authenticator app (such as Google Authenticator or Authy).
-                  </p>
-                </div>
-              </div>
-
-              {!showDisablePrompt ? (
-                <button
-                  type="button"
-                  onClick={() => setShowDisablePrompt(true)}
-                  className="rounded-xl border border-red-200 text-red-600 hover:bg-red-50 px-5 py-2.5 text-sm font-semibold transition"
-                >
-                  Disable Two-Factor Authentication
-                </button>
-              ) : (
-                <form
-                  onSubmit={confirmDisable2FA}
-                  className="rounded-xl border border-red-200 bg-red-50/50 p-5 space-y-4"
-                >
-                  <div className="flex items-start gap-3">
-                    <AlertTriangle size={20} className="text-red-500 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <h4 className="font-semibold text-red-900 text-sm">
-                        Confirm Password to Disable 2FA
-                      </h4>
-                      <p className="text-xs text-red-700 mt-0.5">
-                        Disabling two-factor authentication reduces your account security. Please
-                        enter your account password to confirm.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="disable2fa-password"
-                      className="block text-xs font-bold text-gray-700 mb-1"
-                    >
-                      Account Password
-                    </label>
-                    <input
-                      id="disable2fa-password"
-                      type="password"
-                      value={disablePassword}
-                      onChange={(e) => setDisablePassword(e.target.value)}
-                      placeholder="Enter your current password"
-                      className="w-full max-w-md px-3.5 py-2 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent bg-white"
-                      autoComplete="current-password"
-                      required
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="submit"
-                      disabled={isDisabling2FA || !disablePassword}
-                      className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-semibold transition disabled:opacity-50"
-                    >
-                      {isDisabling2FA ? 'Disabling...' : 'Confirm Disable'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowDisablePrompt(false);
-                        setDisablePassword('');
-                      }}
-                      className="rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 px-4 py-2 text-sm font-medium transition"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          ) : !setupTwoFactor ? (
-            <div className="space-y-4">
-              <p className="text-sm text-gray-600 leading-relaxed max-w-2xl">
-                Protect your orders, payout credentials, and customer communications from
-                unauthorized access. Once enabled, signing into your partner portal will require
-                entering a one-time code generated on your phone.
-              </p>
-              <button
-                type="button"
-                onClick={startTwoFactorSetup}
-                disabled={isEnrolling2FA}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] transition disabled:opacity-50"
-              >
-                {isEnrolling2FA ? (
-                  <>
-                    <span className="inline-block h-4 w-4 animate-spin rounded-full border-b-2 border-white" />
-                    Setting up...
-                  </>
-                ) : (
-                  <>
-                    <Smartphone size={16} />
-                    Set Up Two-Factor Authentication
-                  </>
-                )}
-              </button>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-purple-200 bg-purple-50/40 p-6 space-y-6">
-              <div className="border-b border-purple-100 pb-4">
-                <h3 className="text-base font-bold text-[#1A0A5E]">Configure Authenticator App</h3>
-                <p className="text-xs text-gray-600 mt-0.5">
-                  Use Google Authenticator, Microsoft Authenticator, Authy, or 1Password.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#1A0A5E]">
-                    <span className="w-5 h-5 rounded-full bg-[#1A0A5E] text-white flex items-center justify-center text-[10px]">
-                      1
-                    </span>
-                    Scan QR Code
-                  </div>
-                  <div className="p-3 bg-white rounded-xl border border-gray-200 inline-block shadow-sm">
-                    {setupTwoFactor.otpauthUri && (
-                      <QRCode value={setupTwoFactor.otpauthUri} size={150} fgColor="#1A0A5E" />
-                    )}
-                  </div>
-                  <div>
-                    <span className="text-xs text-gray-500 block mb-1">
-                      Can&apos;t scan? Enter key manually:
-                    </span>
-                    <div className="flex items-center gap-2 max-w-sm">
-                      <code className="px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-mono text-gray-800 break-all select-all flex-1">
-                        {setupTwoFactor.secret}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={copySecretKey}
-                        className="p-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-600 hover:text-[#1A0A5E] transition"
-                        title="Copy key"
-                      >
-                        {copiedSecret ? (
-                          <Check size={16} className="text-green-600" />
-                        ) : (
-                          <Copy size={16} />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#1A0A5E]">
-                    <span className="w-5 h-5 rounded-full bg-[#1A0A5E] text-white flex items-center justify-center text-[10px]">
-                      2
-                    </span>
-                    Verify 6-Digit Code
-                  </div>
-                  <p className="text-xs text-gray-600">
-                    Enter the code generated by your authenticator app to confirm setup:
-                  </p>
-                  <form onSubmit={verifyAndActivate2FA} className="space-y-4">
-                    <div>
+                      <option value="">Select Bank</option>
+                      {NIGERIAN_BANKS.map((b) => (
+                        <option key={b.code} value={b.name}>
+                          {b.name}
+                        </option>
+                      ))}
+                      <option value="__other__">Other (type manually)</option>
+                    </select>
+                  ) : (
+                    <div className="flex gap-2 items-center">
                       <input
                         type="text"
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        maxLength={6}
-                        value={twoFactorCode}
-                        onChange={(e) =>
-                          setTwoFactorCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                        }
-                        placeholder="123456"
-                        className="w-full max-w-xs px-4 py-2.5 text-center text-lg font-mono tracking-widest border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent bg-white"
-                        autoComplete="one-time-code"
-                        autoFocus
+                        {...register('bankName')}
+                        disabled={!isApproved}
+                        placeholder="Enter full bank name"
+                        className={fieldClass(false, !isApproved)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUseCustomBank(false);
+                          setValue('bankName', '');
+                          setValue('bankCode', '');
+                        }}
+                        className="shrink-0 text-xs text-[#CC0000] hover:underline whitespace-nowrap"
+                      >
+                        Use list
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-1">
+                    <CreditCard size={14} /> Bank Code
+                  </label>
+                  <input
+                    type="text"
+                    {...register('bankCode')}
+                    disabled={!isApproved || !useCustomBank}
+                    placeholder={useCustomBank ? 'Enter bank code (optional)' : 'Auto-filled'}
+                    className={fieldClass(false, !isApproved || !useCustomBank)}
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    Account Number
+                  </label>
+                  <input
+                    type="text"
+                    {...register('accountNumber')}
+                    disabled={!isApproved}
+                    maxLength={10}
+                    placeholder="10 digits"
+                    className={fieldClass(false, !isApproved)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1 flex items-center gap-1">
+                    <User size={14} /> Account Name
+                  </label>
+                  <input
+                    type="text"
+                    {...register('accountName')}
+                    disabled={!isApproved}
+                    className={fieldClass(false, !isApproved)}
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                disabled={isSaving || !isApproved}
+                className="rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSaving ? 'Saving...' : 'Update Bank Info'}
+              </button>
+            </form>
+          </div>
+        </details>
+        <details className="group rounded-2xl border border-gray-200 bg-white shadow-sm">
+          <summary className="cursor-pointer list-none px-5 py-4 font-bold text-[#1A0A5E] flex items-center gap-3">
+            <ShieldCheck size={20} /> Account security{' '}
+            <span className="ml-auto text-slate-400 group-open:rotate-90">›</span>
+          </summary>
+          {/* Change Password */}
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 shadow-sm">
+            <h2 className="text-lg font-bold text-[#1A0A5E] mb-6 flex items-center gap-2">
+              <Lock size={20} />
+              Change Password
+            </h2>
+            <form onSubmit={handleSubmitPassword(onSubmitPassword)} className="space-y-4">
+              <PasswordField
+                {...registerPassword('currentPassword')}
+                id="currentPassword"
+                label="Current Password"
+                autoComplete="current-password"
+                error={passwordErrors.currentPassword?.message}
+                inputClassName={PROFILE_PASSWORD_INPUT_CLASS}
+                labelClassName={PROFILE_PASSWORD_LABEL_CLASS}
+              />
+              <PasswordField
+                {...registerPassword('newPassword')}
+                id="newPassword"
+                label="New Password"
+                minLength={PASSWORD_MIN_LENGTH}
+                autoComplete="new-password"
+                showRequirement
+                error={passwordErrors.newPassword?.message}
+                inputClassName={PROFILE_PASSWORD_INPUT_CLASS}
+                labelClassName={PROFILE_PASSWORD_LABEL_CLASS}
+              />
+              <PasswordField
+                {...registerPassword('confirmPassword')}
+                id="confirmPassword"
+                label="Confirm New Password"
+                minLength={PASSWORD_MIN_LENGTH}
+                autoComplete="new-password"
+                matchValue={newPasswordValue}
+                error={passwordErrors.confirmPassword?.message}
+                inputClassName={PROFILE_PASSWORD_INPUT_CLASS}
+                labelClassName={PROFILE_PASSWORD_LABEL_CLASS}
+              />
+              <button
+                type="submit"
+                disabled={isChangingPassword}
+                className="rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50"
+              >
+                {isChangingPassword ? 'Changing...' : 'Change Password'}
+              </button>
+            </form>
+          </div>
+
+          {/* Two-Factor Authentication (2FA) */}
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#1A0A5E]/10 flex items-center justify-center text-[#1A0A5E]">
+                  <ShieldCheck size={22} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-[#1A0A5E]">
+                    Two-Factor Authentication (2FA)
+                  </h2>
+                  <p className="text-xs text-gray-500">
+                    Add an extra layer of security to protect your account and payouts
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold w-fit ${
+                  twoFactorEnabled
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    twoFactorEnabled ? 'bg-emerald-500' : 'bg-slate-400'
+                  }`}
+                />
+                {twoFactorEnabled ? 'Active' : 'Disabled'}
+              </span>
+            </div>
+
+            {twoFactorEnabled ? (
+              <div className="space-y-4">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 flex items-start gap-3">
+                  <ShieldCheck size={20} className="text-emerald-600 flex-shrink-0 mt-0.5" />
+                  <div className="text-sm">
+                    <p className="font-semibold text-emerald-900">
+                      Your account is secured with 2FA
+                    </p>
+                    <p className="text-emerald-700 mt-0.5 leading-relaxed">
+                      Whenever you sign in, you will be prompted for a 6-digit code from your
+                      authenticator app (such as Google Authenticator or Authy).
+                    </p>
+                  </div>
+                </div>
+
+                {!showDisablePrompt ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowDisablePrompt(true)}
+                    className="rounded-xl border border-red-200 text-red-600 hover:bg-red-50 px-5 py-2.5 text-sm font-semibold transition"
+                  >
+                    Disable Two-Factor Authentication
+                  </button>
+                ) : (
+                  <form
+                    onSubmit={confirmDisable2FA}
+                    className="rounded-xl border border-red-200 bg-red-50/50 p-5 space-y-4"
+                  >
+                    <div className="flex items-start gap-3">
+                      <AlertTriangle size={20} className="text-red-500 flex-shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="font-semibold text-red-900 text-sm">
+                          Confirm Password to Disable 2FA
+                        </h4>
+                        <p className="text-xs text-red-700 mt-0.5">
+                          Disabling two-factor authentication reduces your account security. Please
+                          enter your account password to confirm.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="disable2fa-password"
+                        className="block text-xs font-bold text-gray-700 mb-1"
+                      >
+                        Account Password
+                      </label>
+                      <input
+                        id="disable2fa-password"
+                        type="password"
+                        value={disablePassword}
+                        onChange={(e) => setDisablePassword(e.target.value)}
+                        placeholder="Enter your current password"
+                        className="w-full max-w-md px-3.5 py-2 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent bg-white"
+                        autoComplete="current-password"
                         required
                       />
                     </div>
+
                     <div className="flex items-center gap-3">
                       <button
                         type="submit"
-                        disabled={isVerifying2FA || twoFactorCode.length !== 6}
-                        className="rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] transition disabled:opacity-50"
+                        disabled={isDisabling2FA || !disablePassword}
+                        className="rounded-xl bg-red-600 hover:bg-red-700 text-white px-5 py-2 text-sm font-semibold transition disabled:opacity-50"
                       >
-                        {isVerifying2FA ? 'Verifying...' : 'Verify & Activate'}
+                        {isDisabling2FA ? 'Disabling...' : 'Confirm Disable'}
                       </button>
                       <button
                         type="button"
                         onClick={() => {
-                          setSetupTwoFactor(null);
-                          setTwoFactorCode('');
+                          setShowDisablePrompt(false);
+                          setDisablePassword('');
                         }}
-                        className="rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+                        className="rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 px-4 py-2 text-sm font-medium transition"
                       >
                         Cancel
                       </button>
                     </div>
                   </form>
+                )}
+              </div>
+            ) : !setupTwoFactor ? (
+              <div className="space-y-4">
+                <p className="text-sm text-gray-600 leading-relaxed max-w-2xl">
+                  Protect your orders, payout credentials, and customer communications from
+                  unauthorized access. Once enabled, signing into your partner portal will require
+                  entering a one-time code generated on your phone.
+                </p>
+                <button
+                  type="button"
+                  onClick={startTwoFactorSetup}
+                  disabled={isEnrolling2FA}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] transition disabled:opacity-50"
+                >
+                  {isEnrolling2FA ? (
+                    <>
+                      <span className="inline-block h-4 w-4 animate-spin rounded-full border-b-2 border-white" />
+                      Setting up...
+                    </>
+                  ) : (
+                    <>
+                      <Smartphone size={16} />
+                      Set Up Two-Factor Authentication
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-purple-200 bg-purple-50/40 p-6 space-y-6">
+                <div className="border-b border-purple-100 pb-4">
+                  <h3 className="text-base font-bold text-[#1A0A5E]">
+                    Configure Authenticator App
+                  </h3>
+                  <p className="text-xs text-gray-600 mt-0.5">
+                    Use Google Authenticator, Microsoft Authenticator, Authy, or 1Password.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#1A0A5E]">
+                      <span className="w-5 h-5 rounded-full bg-[#1A0A5E] text-white flex items-center justify-center text-[10px]">
+                        1
+                      </span>
+                      Scan QR Code
+                    </div>
+                    <div className="p-3 bg-white rounded-xl border border-gray-200 inline-block shadow-sm">
+                      {setupTwoFactor.otpauthUri && (
+                        <QRCode value={setupTwoFactor.otpauthUri} size={150} fgColor="#1A0A5E" />
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-xs text-gray-500 block mb-1">
+                        Can&apos;t scan? Enter key manually:
+                      </span>
+                      <div className="flex items-center gap-2 max-w-sm">
+                        <code className="px-2.5 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-mono text-gray-800 break-all select-all flex-1">
+                          {setupTwoFactor.secret}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={copySecretKey}
+                          className="p-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-600 hover:text-[#1A0A5E] transition"
+                          title="Copy key"
+                        >
+                          {copiedSecret ? (
+                            <Check size={16} className="text-green-600" />
+                          ) : (
+                            <Copy size={16} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#1A0A5E]">
+                      <span className="w-5 h-5 rounded-full bg-[#1A0A5E] text-white flex items-center justify-center text-[10px]">
+                        2
+                      </span>
+                      Verify 6-Digit Code
+                    </div>
+                    <p className="text-xs text-gray-600">
+                      Enter the code generated by your authenticator app to confirm setup:
+                    </p>
+                    <form onSubmit={verifyAndActivate2FA} className="space-y-4">
+                      <div>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={6}
+                          value={twoFactorCode}
+                          onChange={(e) =>
+                            setTwoFactorCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                          }
+                          placeholder="123456"
+                          className="w-full max-w-xs px-4 py-2.5 text-center text-lg font-mono tracking-widest border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent bg-white"
+                          autoComplete="one-time-code"
+                          autoFocus
+                          required
+                        />
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="submit"
+                          disabled={isVerifying2FA || twoFactorCode.length !== 6}
+                          className="rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] transition disabled:opacity-50"
+                        >
+                          {isVerifying2FA ? 'Verifying...' : 'Verify & Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSetupTwoFactor(null);
+                            setTwoFactorCode('');
+                          }}
+                          className="rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        </details>
       </div>
       <PartnerNavigation active="profile" mobileOnly />
     </main>

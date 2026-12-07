@@ -2,34 +2,27 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@/lib/db';
 
-import { getSessionFromRequest } from '@/lib/auth';
+import { requireRole } from '@/lib/api-auth';
+import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 
-const updateProfileSchema = z.object({
-  businessName: z.string().min(2),
-  ownerName: z.string().min(2),
-  phone: z.string().min(10),
-  address: z.string().min(5),
-  ownerPhotoUrl: z.string().optional(),
-  openingTime: z.string().optional(),
-  closingTime: z.string().optional(),
-  daysOfOpening: z.array(z.string()).optional(),
-  bankName: z.string().optional(),
-  bankCode: z.string().optional(),
-  accountNumber: z.string().optional(),
-  accountName: z.string().optional(),
-  workloadStatus: z.enum(['AVAILABLE', 'BUSY']).optional(),
-});
+const updateProfileSchema = z
+  .object({
+    openingTime: z.string().optional(),
+    closingTime: z.string().optional(),
+    daysOfOpening: z.array(z.string()).optional(),
+    bankName: z.string().optional(),
+    bankCode: z.string().optional(),
+    accountNumber: z.string().optional(),
+    accountName: z.string().optional(),
+    workloadStatus: z.enum(['AVAILABLE', 'BUSY']).optional(),
+  })
+  .strict();
 
 export async function GET(request: NextRequest) {
   try {
-    let userId = request.headers.get('x-user-id');
-    if (!userId) {
-      const session = await getSessionFromRequest(request);
-      if (session?.role === 'PARTNER') {
-        userId = session.userId;
-      }
-    }
-    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireRole(request, ['PARTNER']);
+    if (!auth.ok) return auth.response;
+    const userId = auth.session.userId;
 
     const partner = await prisma.partner.findUnique({
       where: { userId },
@@ -68,37 +61,55 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  const limited = await rateLimitRequest(request, 'partner-mutation', RATE_LIMIT_POLICIES.mutation);
+  if (limited) return limited;
+  const auth = await requireRole(request, ['PARTNER']);
+  if (!auth.ok) return auth.response;
   try {
-    const userId = request.headers.get('x-user-id');
-    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
     const body = await request.json();
-    const data = updateProfileSchema.parse(body);
-
-    await prisma.user.update({
-      where: { id: userId },
-      data: { fullName: data.businessName, phone: data.phone },
+    if (
+      body &&
+      typeof body === 'object' &&
+      ['businessName', 'ownerName', 'phone', 'address'].some((key) =>
+        Object.prototype.hasOwnProperty.call(body, key)
+      )
+    ) {
+      return NextResponse.json(
+        { error: 'Business identity details cannot be edited. Contact support for corrections.' },
+        { status: 403 }
+      );
+    }
+    const parsed = updateProfileSchema.safeParse(body);
+    if (!parsed.success)
+      return NextResponse.json({ error: 'Invalid profile update' }, { status: 400 });
+    const data = parsed.data;
+    const partner = await prisma.partner.findUnique({
+      where: { userId: auth.session.userId },
+      select: { id: true, approvalStatus: true },
     });
-
-    const partner = await prisma.partner.update({
-      where: { userId },
+    if (!partner) return NextResponse.json({ error: 'Partner not found' }, { status: 404 });
+    if (partner.approvalStatus !== 'APPROVED')
+      return NextResponse.json(
+        { error: 'Profile updates are available after approval' },
+        { status: 403 }
+      );
+    const result = await prisma.partner.updateMany({
+      where: { id: partner.id, approvalStatus: 'APPROVED' },
       data: {
-        businessName: data.businessName,
-        ownerName: data.ownerName,
-        ownerPhotoUrl: data.ownerPhotoUrl,
-        address: data.address,
         openingTime: data.openingTime,
         closingTime: data.closingTime,
-        daysOfOpening: data.daysOfOpening ? JSON.stringify(data.daysOfOpening) : undefined,
+        daysOfOpening:
+          data.daysOfOpening !== undefined ? JSON.stringify(data.daysOfOpening) : undefined,
         bankName: data.bankName,
         bankCode: data.bankCode,
         accountNumber: data.accountNumber,
         accountName: data.accountName,
-        ...(data.workloadStatus ? { workloadStatus: data.workloadStatus } : {}),
+        workloadStatus: data.workloadStatus,
       },
     });
-
-    return NextResponse.json({ partner });
+    if (result.count !== 1)
+      return NextResponse.json({ error: 'Profile update unavailable' }, { status: 409 });
+    return NextResponse.json({ message: 'Profile updated successfully' });
   } catch (error) {
     console.error('Update partner profile error:', error);
     return NextResponse.json({ error: 'Failed to update profile' }, { status: 500 });
