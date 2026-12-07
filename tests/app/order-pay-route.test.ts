@@ -5,6 +5,7 @@ const db = vi.hoisted(() => ({
   order: {
     findUnique: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
   },
 }));
 
@@ -67,19 +68,18 @@ describe('POST /api/orders/[id]/pay (retry payment)', () => {
       session: { userId: CUSTOMER_USER_ID, role: 'CUSTOMER' },
     });
     db.order.update.mockResolvedValue({});
+    db.order.updateMany.mockResolvedValue({ count: 1 });
   });
 
   it('re-initializes payment for an unpaid order, stores the new reference, and returns the checkout URL', async () => {
     const order = unpaidOrder();
     db.order.findUnique.mockResolvedValue(order);
-    paystack.initializePayment.mockResolvedValue({
-      status: true,
-      data: {
-        authorization_url: 'https://checkout.paystack.test/authorize',
-        access_code: 'access-code',
-        reference: 'fresh-reference',
-      },
-    });
+    paystack.initializePayment.mockImplementation(
+      async (_email, _amount, _metadata, _callback, reference) => ({
+        status: true,
+        data: { authorization_url: 'https://checkout.paystack.test/authorize', reference },
+      })
+    );
 
     const response = await POST(payRequest(), {
       params: Promise.resolve({ id: ORDER_ID }),
@@ -89,7 +89,7 @@ describe('POST /api/orders/[id]/pay (retry payment)', () => {
     const payload = await response.json();
     expect(payload).toMatchObject({
       paymentUrl: 'https://checkout.paystack.test/authorize',
-      reference: 'fresh-reference',
+      reference: expect.stringMatching(/^sparkle_/),
     });
     // Initialized at the stored server-side total, with the order-page
     // callback so the customer returns to a page that verifies the payment.
@@ -97,11 +97,12 @@ describe('POST /api/orders/[id]/pay (retry payment)', () => {
       'customer@example.com',
       150_000,
       expect.objectContaining({ orderId: ORDER_ID, customerId: 'customer-1' }),
-      expect.stringContaining(`/customer/orders/${ORDER_ID}?payment=return`)
+      expect.stringContaining(`/customer/orders/${ORDER_ID}?payment=return`),
+      expect.stringMatching(/^sparkle_/)
     );
-    expect(db.order.update).toHaveBeenCalledWith({
-      where: { id: ORDER_ID },
-      data: { paystackReference: 'fresh-reference' },
+    expect(db.order.updateMany).toHaveBeenCalledWith({
+      where: { id: ORDER_ID, paystackReference: null, paymentStatus: 'UNPAID' },
+      data: { paystackReference: expect.stringMatching(/^sparkle_/) },
     });
   });
 
@@ -159,33 +160,31 @@ describe('POST /api/orders/[id]/pay (retry payment)', () => {
     expect(db.order.update).not.toHaveBeenCalled();
   });
 
-  it('starts a fresh transaction when the existing reference was abandoned', async () => {
+  it('keeps an abandoned reference instead of creating a duplicate checkout', async () => {
     db.order.findUnique.mockResolvedValue(
       unpaidOrder({ paystackReference: 'abandoned-reference' })
     );
-    paystack.verifyPayment.mockResolvedValue({
-      status: true,
-      data: { reference: 'abandoned-reference', amount: 0, currency: 'NGN', status: 'abandoned' },
-    });
-    paystack.initializePayment.mockResolvedValue({
-      status: true,
-      data: {
-        authorization_url: 'https://checkout.paystack.test/authorize',
-        access_code: 'access-code',
-        reference: 'fresh-reference',
-      },
-    });
+    paystack.verifyPayment.mockResolvedValue({ status: true, data: { status: 'abandoned' } });
+    const response = await POST(payRequest(), { params: Promise.resolve({ id: ORDER_ID }) });
+    expect(response.status).toBe(409);
+    expect(paystack.initializePayment).not.toHaveBeenCalled();
+    expect(db.order.updateMany).not.toHaveBeenCalled();
+  });
 
-    const response = await POST(payRequest(), {
-      params: Promise.resolve({ id: ORDER_ID }),
-    });
+  it('does not replace a reference when verification fails', async () => {
+    db.order.findUnique.mockResolvedValue(unpaidOrder({ paystackReference: 'existing-reference' }));
+    paystack.verifyPayment.mockRejectedValue(new Error('provider unavailable'));
+    const response = await POST(payRequest(), { params: Promise.resolve({ id: ORDER_ID }) });
+    expect(response.status).toBe(503);
+    expect(paystack.initializePayment).not.toHaveBeenCalled();
+  });
 
-    expect(response.status).toBe(200);
-    expect(paystack.initializePayment).toHaveBeenCalled();
-    expect(db.order.update).toHaveBeenCalledWith({
-      where: { id: ORDER_ID },
-      data: { paystackReference: 'fresh-reference' },
-    });
+  it('does not initialize when another request has claimed the order', async () => {
+    db.order.findUnique.mockResolvedValue(unpaidOrder());
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+    const response = await POST(payRequest(), { params: Promise.resolve({ id: ORDER_ID }) });
+    expect(response.status).toBe(409);
+    expect(paystack.initializePayment).not.toHaveBeenCalled();
   });
 
   it('reports a provider failure without leaking Paystack payloads', async () => {

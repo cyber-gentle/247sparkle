@@ -20,15 +20,17 @@ describe('database-backed customer order routes', () => {
     await prisma.pricing.create({
       data: { serviceType: 'LAUNDRY', itemName: 'Shirt', unitPrice: 2500, unitPriceKobo: 250_000 },
     });
-    paystack.initializePayment.mockResolvedValue({
-      status: true,
-      message: 'Authorization URL created',
-      data: {
-        authorization_url: 'https://paystack.test/authorize',
-        access_code: 'access-code',
-        reference: 'test-order-reference',
-      },
-    });
+    paystack.initializePayment.mockImplementation(
+      async (_email, _amount, _metadata, _callback, reference) => ({
+        status: true,
+        message: 'Authorization URL created',
+        data: {
+          authorization_url: 'https://paystack.test/authorize',
+          access_code: 'access-code',
+          reference,
+        },
+      })
+    );
 
     const response = await POST(
       await authenticatedJsonRequest(
@@ -44,14 +46,18 @@ describe('database-backed customer order routes', () => {
 
     expect(response.status).toBe(201);
     const payload = await response.json();
-    expect(payload.order).toMatchObject({ totalAmount: 5000, reference: 'test-order-reference' });
+    expect(payload.order).toMatchObject({
+      totalAmount: 5000,
+      reference: expect.stringMatching(/^sparkle_/),
+    });
     expect(paystack.initializePayment).toHaveBeenCalledWith(
       user.email,
       500_000,
       expect.objectContaining({ customerId: customer.id, orderId: payload.order.id }),
       // callback_url: checkout returns the customer to their order page,
       // which verifies the payment client-side.
-      expect.stringContaining(`/customer/orders/${payload.order.id}?payment=return`)
+      expect.stringContaining(`/customer/orders/${payload.order.id}?payment=return`),
+      payload.order.reference
     );
 
     const savedOrder = await prisma.order.findUnique({
@@ -63,7 +69,7 @@ describe('database-backed customer order routes', () => {
       paymentStatus: 'UNPAID',
       totalKobo: 500_000,
       totalAmount: 5000,
-      paystackReference: 'test-order-reference',
+      paystackReference: payload.order.reference,
     });
     expect(savedOrder?.items).toEqual([
       expect.objectContaining({
@@ -96,7 +102,7 @@ describe('database-backed customer order routes', () => {
     expect(paystack.initializePayment).not.toHaveBeenCalled();
   });
 
-  it('keeps the created unpaid order retriable when payment initialization is unavailable', async () => {
+  it('keeps the created unpaid order and its reference when initialization is uncertain', async () => {
     const { user } = await createCustomer();
     await prisma.pricing.create({
       data: { serviceType: 'LAUNDRY', itemName: 'Dress', unitPrice: 1500, unitPriceKobo: 150_000 },
@@ -121,7 +127,7 @@ describe('database-backed customer order routes', () => {
     expect(savedOrder).toMatchObject({
       paymentStatus: 'UNPAID',
       totalKobo: 150_000,
-      paystackReference: null,
+      paystackReference: expect.stringMatching(/^sparkle_/),
     });
   });
 
