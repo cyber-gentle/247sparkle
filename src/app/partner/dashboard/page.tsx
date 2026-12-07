@@ -147,7 +147,8 @@ export default function PartnerDashboardPage() {
   });
 
   useEffect(() => {
-    if (view === 'earnings') fetchEarnings();
+    if (view === 'earnings' || (view === 'home' && !earnings && !earningsLoading)) fetchEarnings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
   async function handleLogout() {
@@ -301,6 +302,18 @@ export default function PartnerDashboardPage() {
   }
 
   const isApproved = partner?.approvalStatus === 'APPROVED';
+
+  // Home summary: what needs an answer, what's ready, and today's money.
+  const ordersAwaitingAnswer = activeOrders.filter(
+    (order) => order.status === 'PICKED_UP' && !order.partnerAcceptedAt
+  );
+  const ordersReadyForPickup = activeOrders.filter(
+    (order) => order.status === 'IN_CLEANING' && order.partnerAcceptedAt && order.canMarkReady
+  );
+  const todayKey = new Date().toDateString();
+  const todayEarnedKobo = (earnings?.completedOrders ?? [])
+    .filter((order) => order.completedAt && new Date(order.completedAt).toDateString() === todayKey)
+    .reduce((sum, order) => sum + order.earnedKobo, 0);
   const isSuspended = partner?.approvalStatus === 'SUSPENDED';
 
   return (
@@ -413,22 +426,172 @@ export default function PartnerDashboardPage() {
         )}
 
         {view === 'home' && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <h2 className="font-bold text-[#1A0A5E]">Orders at a glance</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {ordersLoading
-                ? 'Loading orders...'
-                : ordersError
-                  ? 'Orders are temporarily unavailable.'
-                  : `${activeOrders.length} incoming order${activeOrders.length === 1 ? '' : 's'}`}
-            </p>
-            <a
-              href="#orders"
-              onClick={() => setView('orders')}
-              className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-[#F5C200] px-4 text-sm font-bold text-[#1A0A5E]"
+          <div className="space-y-4">
+            {/* Needs attention */}
+            {ordersAwaitingAnswer.length > 0 && (
+              <section className="rounded-2xl border border-[#F5C200] bg-[#FFF8DB] p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex gap-3">
+                    <Clock
+                      size={20}
+                      className="mt-0.5 shrink-0 text-[#8a6d00]"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <h2 className="font-bold text-[#5c4800]">
+                        {ordersAwaitingAnswer.length} order
+                        {ordersAwaitingAnswer.length === 1 ? '' : 's'} waiting for your answer
+                      </h2>
+                      <p className="mt-0.5 text-sm text-[#6b5600]">
+                        Accept before the window closes, or the order goes to another shop.
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href="#orders"
+                    onClick={() => setView('orders')}
+                    className="inline-flex min-h-11 items-center rounded-xl bg-[#1A0A5E] px-4 text-sm font-bold text-white"
+                  >
+                    Review orders
+                  </a>
+                </div>
+              </section>
+            )}
+
+            {/* Ready for pickup */}
+            {ordersReadyForPickup.length > 0 && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex gap-3">
+                    <CheckCheck
+                      size={20}
+                      className="mt-0.5 shrink-0 text-[#1A0A5E]"
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <h2 className="font-bold text-[#1A0A5E]">
+                        {ordersReadyForPickup.length} order
+                        {ordersReadyForPickup.length === 1 ? '' : 's'} ready to hand over
+                      </h2>
+                      <p className="mt-0.5 text-sm text-slate-500">
+                        Mark cleaning complete so a rider can collect.
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href="#orders"
+                    onClick={() => setView('orders')}
+                    className="inline-flex min-h-11 items-center rounded-xl border border-[#1A0A5E] px-4 text-sm font-bold text-[#1A0A5E]"
+                  >
+                    Open orders
+                  </a>
+                </div>
+              </section>
+            )}
+
+            {/* Money today */}
+            <section
+              aria-label="Earnings summary"
+              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
             >
-              View orders
-            </a>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-bold text-[#1A0A5E]">Money</h2>
+                  <p className="mt-1 text-sm text-slate-500">Today and what&apos;s outstanding.</p>
+                </div>
+                <a
+                  href="#earnings"
+                  onClick={() => setView('earnings')}
+                  className="text-sm font-bold text-[#1A0A5E] underline underline-offset-2"
+                >
+                  View earnings
+                </a>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                    Earned today
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-[#1A0A5E]">
+                    {formatNaira(todayEarnedKobo)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-green-50 p-3">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-green-700">
+                    Paid
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-green-800">
+                    {formatNaira(earnings?.paidKobo ?? 0)}
+                  </p>
+                </div>
+                <div className="col-span-2 rounded-xl bg-amber-50 p-3 sm:col-span-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700">
+                    Awaiting payment
+                  </p>
+                  <p className="mt-1 text-lg font-extrabold text-amber-800">
+                    {formatNaira(earnings?.awaitingPaymentKobo ?? 0)}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Active work */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-bold text-[#1A0A5E]">In your shop</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {ordersLoading
+                      ? 'Loading orders…'
+                      : ordersError
+                        ? 'Orders are temporarily unavailable.'
+                        : `${activeOrders.length} active order${activeOrders.length === 1 ? '' : 's'}`}
+                  </p>
+                </div>
+                <a
+                  href="#orders"
+                  onClick={() => setView('orders')}
+                  className="inline-flex min-h-11 items-center rounded-xl bg-[#F5C200] px-4 text-sm font-bold text-[#1A0A5E]"
+                >
+                  View orders
+                </a>
+              </div>
+              {!ordersLoading && !ordersError && activeOrders.length > 0 && (
+                <ul className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                  {activeOrders.slice(0, 3).map((order) => (
+                    <li key={order.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setView('orders');
+                          openOrder(order.id);
+                        }}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-slate-50"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-800">
+                            {formatOrderNumber(order.id)} · {order.customer.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {order.itemCount} item{order.itemCount === 1 ? '' : 's'} ·{' '}
+                            {order.status.replace(/_/g, ' ').toLowerCase()}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
+                          }`}
+                        >
+                          {order.status === 'PICKED_UP' && !order.partnerAcceptedAt
+                            ? 'Needs your answer'
+                            : 'In progress'}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
         )}
         {view === 'earnings' && !selectedOrderId && (
