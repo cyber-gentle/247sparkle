@@ -11,6 +11,7 @@ import {
   Package,
   CheckCheck,
   ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
@@ -239,6 +240,7 @@ export default function PartnerDashboardPage() {
   }
 
   const isApproved = partner?.approvalStatus === 'APPROVED';
+  const completedOrders = orderHistory.filter((order) => order.status === 'COMPLETED');
   const isSuspended = partner?.approvalStatus === 'SUSPENDED';
 
   return (
@@ -385,10 +387,10 @@ export default function PartnerDashboardPage() {
             </a>
           </div>
         )}
-        {view === 'earnings' && (
+        {view === 'earnings' && !selectedOrderId && (
           <div className="space-y-4">
             <section
-              aria-label="Sample earnings overview"
+              aria-label="Sample earnings summary"
               className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5"
             >
               <div className="flex items-center justify-between gap-3">
@@ -421,37 +423,71 @@ export default function PartnerDashboardPage() {
                   <p className="mt-1.5 text-xl font-extrabold text-[#1A0A5E]">₦3,000</p>
                 </div>
               </div>
+              <p className="mt-3 text-center text-[11px] text-slate-400">Sample figures only</p>
+            </section>
 
-              <div className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                <p className="border-b border-slate-100 px-4 py-3 text-xs font-bold text-slate-700">
-                  Completed orders
+            <section
+              aria-label="Completed orders"
+              className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+            >
+              <div className="border-b border-slate-100 px-4 py-3 sm:px-6">
+                <h3 className="text-sm font-bold text-[#1A0A5E]">Completed orders</h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Orders count towards your earnings once completed.
                 </p>
-                {[
-                  { id: '#345678', date: 'Completed 5 Dec 2026', amount: '₦3,000', paid: false },
-                  { id: '#456789', date: 'Completed 25 Nov 2026', amount: '₦4,000', paid: true },
-                ].map((row) => (
-                  <div
-                    key={row.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 first:border-t-0"
+              </div>
+              {ordersLoading ? (
+                <div className="flex justify-center py-8 text-slate-400">
+                  <Loader className="animate-spin" size={22} />
+                </div>
+              ) : ordersError ? (
+                <div className="py-8 text-center text-sm text-slate-600">
+                  <p>We couldn&apos;t load your completed orders.</p>
+                  <button
+                    type="button"
+                    className="mt-3 font-bold text-[#1A0A5E] underline"
+                    onClick={() => {
+                      setOrdersLoading(true);
+                      fetchOrders();
+                    }}
                   >
-                    <div>
-                      <p className="text-sm font-bold text-[#1A0A5E]">{row.id}</p>
-                      <p className="text-xs text-slate-500">{row.date}</p>
+                    Try again
+                  </button>
+                </div>
+              ) : completedOrders.length === 0 ? (
+                <p className="px-4 py-8 text-center text-sm text-slate-500 sm:px-6">
+                  No completed orders yet. Orders appear here once they&apos;re delivered.
+                </p>
+              ) : (
+                completedOrders.map((order) => (
+                  <button
+                    key={order.id}
+                    type="button"
+                    onClick={() => openOrder(order.id)}
+                    aria-label={`View details for ${formatOrderNumber(order.id)}`}
+                    className="flex w-full items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-left transition first:border-t-0 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1A0A5E] sm:px-6"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#1A0A5E]">
+                        {formatOrderNumber(order.id)}
+                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Completed {new Date(order.createdAt).toLocaleDateString()} ·{' '}
+                        {order.customer.name}
+                      </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-slate-800">{row.amount}</p>
-                      <span
-                        className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          row.paid ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
-                        }`}
-                      >
-                        {row.paid ? 'Paid' : 'Awaiting payment'}
+                      <p className="text-sm font-bold text-slate-800">
+                        ₦{(order.partnerPayout ?? 0).toLocaleString('en-NG')}
+                      </p>
+                      <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-[#1A0A5E]">
+                        View details
+                        <ChevronRight size={12} aria-hidden="true" />
                       </span>
                     </div>
-                  </div>
-                ))}
-              </div>
-              <p className="mt-3 text-center text-[11px] text-slate-400">Sample figures only</p>
+                  </button>
+                ))
+              )}
             </section>
           </div>
         )}
@@ -600,7 +636,7 @@ export default function PartnerDashboardPage() {
         )}
 
         {/* Order detail */}
-        {view === 'orders' && selectedOrderId && (
+        {(view === 'orders' || view === 'earnings') && selectedOrderId && (
           <section
             aria-label="Order details"
             className="rounded-2xl border border-slate-200 bg-white shadow-sm"
