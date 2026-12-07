@@ -496,8 +496,10 @@ export default function PartnerDashboardPage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-bold text-[#1A0A5E]">Money</h2>
-                  <p className="mt-1 text-sm text-slate-500">Today and what&apos;s outstanding.</p>
+                  <h2 className="font-bold text-[#1A0A5E]">Payouts</h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Today&apos;s earnings and what&apos;s still outstanding.
+                  </p>
                 </div>
                 <a
                   href="#earnings"
