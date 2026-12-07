@@ -228,27 +228,37 @@ export default function CustomerProfilePage() {
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-[#F5C200]/10">
       {/* Header */}
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center gap-4">
-          <Link href="/customer/dashboard" className="text-gray-600 hover:text-[#1A0A5E]">
+      <header className="bg-white border-b border-gray-200 sticky top-14 lg:top-0 z-10">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
+          <Link
+            href="/customer/dashboard"
+            aria-label="Back to dashboard"
+            className="flex h-11 w-11 -ml-2 items-center justify-center rounded-lg text-gray-600 hover:text-[#1A0A5E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A0A5E]"
+          >
             <ArrowLeft size={20} />
           </Link>
           <h1 className="text-xl font-bold text-[#1A0A5E]">Profile</h1>
         </div>
       </header>
 
-      <div className="max-w-4xl mx-auto px-6 py-8 space-y-6">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-4 sm:space-y-6">
         {/* Profile Information */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-sm">
-          <h2 className="text-lg font-bold text-[#1A0A5E] mb-6 flex items-center gap-2">
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 shadow-sm">
+          <h2 className="text-base sm:text-lg font-bold text-[#1A0A5E] mb-5 flex items-center gap-2">
             <User size={20} />
             Personal Information
           </h2>
           <form onSubmit={handleSubmit(onSubmitProfile)} className="space-y-4">
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Full Name</label>
+              <label
+                htmlFor="fullName"
+                className="block text-sm font-semibold text-gray-700 mb-1.5"
+              >
+                Full Name
+              </label>
               <input
                 type="text"
+                id="fullName"
                 {...register('fullName')}
                 className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent"
               />
@@ -258,9 +268,12 @@ export default function CustomerProfilePage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Email</label>
+              <label htmlFor="email" className="block text-sm font-semibold text-gray-700 mb-1.5">
+                Email
+              </label>
               <input
                 type="email"
+                id="email"
                 {...register('email')}
                 className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent"
               />
@@ -268,9 +281,12 @@ export default function CustomerProfilePage() {
             </div>
 
             <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-1">Phone</label>
+              <label htmlFor="phone" className="block text-sm font-semibold text-gray-700 mb-1.5">
+                Phone
+              </label>
               <input
                 type="tel"
+                id="phone"
                 {...register('phone')}
                 className="w-full px-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent"
               />
@@ -280,7 +296,7 @@ export default function CustomerProfilePage() {
             <button
               type="submit"
               disabled={isSaving}
-              className="rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50 flex items-center gap-2"
+              className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-6 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A0A5E]"
             >
               <Save size={16} />
               {isSaving ? 'Saving...' : 'Save Changes'}
@@ -289,15 +305,15 @@ export default function CustomerProfilePage() {
         </div>
 
         {/* Saved Addresses */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-sm">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-bold text-[#1A0A5E] flex items-center gap-2">
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <h2 className="text-base sm:text-lg font-bold text-[#1A0A5E] flex items-center gap-2">
               <MapPin size={20} />
               Saved Addresses
             </h2>
             <button
               onClick={() => setShowAddressForm(!showAddressForm)}
-              className="rounded-xl bg-[#1A0A5E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#120843] flex items-center gap-2"
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#1A0A5E] px-4 text-sm font-semibold text-white hover:bg-[#120843] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A0A5E]"
             >
               <Plus size={16} />
               Add Address
@@ -338,21 +354,22 @@ export default function CustomerProfilePage() {
           )}
 
           {addresses.length === 0 ? (
-            <p className="text-gray-500 text-center py-6">No saved addresses yet</p>
+            <p className="text-sm text-gray-500 text-center py-5">No saved addresses yet</p>
           ) : (
             <div className="space-y-2">
               {addresses.map((addr) => (
                 <div
                   key={addr.id}
-                  className="flex items-center justify-between p-3 border border-gray-200 rounded-lg"
+                  className="flex items-start justify-between gap-3 p-3 border border-gray-200 rounded-lg"
                 >
-                  <div>
+                  <div className="min-w-0 break-words">
                     <p className="font-semibold text-[#1A0A5E]">{addr.label}</p>
                     <p className="text-sm text-gray-600">{addr.address}</p>
                   </div>
                   <button
                     onClick={() => handleDeleteAddress(addr.id)}
-                    className="text-red-500 hover:text-red-700"
+                    aria-label={`Delete ${addr.label} address`}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600"
                   >
                     <Trash2 size={18} />
                   </button>
@@ -363,8 +380,8 @@ export default function CustomerProfilePage() {
         </div>
 
         {/* Change Password */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-sm">
-          <h2 className="text-lg font-bold text-[#1A0A5E] mb-6 flex items-center gap-2">
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 shadow-sm">
+          <h2 className="text-base sm:text-lg font-bold text-[#1A0A5E] mb-5 flex items-center gap-2">
             <Lock size={20} />
             Change Password
           </h2>
@@ -406,7 +423,7 @@ export default function CustomerProfilePage() {
             <button
               type="submit"
               disabled={isChangingPassword}
-              className="rounded-xl bg-[#1A0A5E] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50"
+              className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center rounded-xl bg-[#1A0A5E] px-6 text-sm font-semibold text-white hover:bg-[#120843] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A0A5E]"
             >
               {isChangingPassword ? 'Changing...' : 'Change Password'}
             </button>
