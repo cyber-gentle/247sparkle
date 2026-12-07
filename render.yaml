@@ -58,3 +58,12 @@ cronJobs:
     command: >-
       curl -fsS -X POST -H "x-cron-secret: $CRON_SECRET"
       https://two47sparkle.onrender.com/api/cron/partner-payouts
+
+  # Response-window sweep: an order routed to a shop that never answers is
+  # taken off that shop and offered to the next one. Runs every ten minutes so
+  # a lapsed order does not sit past its deadline for long.
+  - name: partner-responses-sweep
+    schedule: '*/10 * * * *'
+    command: >-
+      curl -fsS -X POST -H "x-cron-secret: $CRON_SECRET"
+      https://two47sparkle.onrender.com/api/cron/partner-responses
