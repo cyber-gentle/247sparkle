@@ -45,6 +45,13 @@ type LaundryPickupData = z.infer<typeof laundryPickupSchema>;
 type LaundryDeliveryData = z.infer<typeof laundryDeliverySchema>;
 type FumigationDetailsData = z.infer<typeof fumigationDetailsSchema>;
 
+interface SavedAddress {
+  id: string;
+  label: string | null;
+  address: string;
+  isDefault: boolean;
+}
+
 interface PricingItem {
   id: string;
   itemName: string;
@@ -60,6 +67,7 @@ export default function CustomerNewOrderPage() {
   const [pricingData, setPricingData] = useState<PricingItem[]>([]);
   const [selectedItems, setSelectedItems] = useState<Map<string, number>>(new Map());
   const [selectedPropertyType, setSelectedPropertyType] = useState<string>('');
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
 
   const [orderSummary, setOrderSummary] = useState({
     serviceType: '',
@@ -74,6 +82,21 @@ export default function CustomerNewOrderPage() {
     scheduledTime: '09:00',
     totalPrice: 0,
   });
+
+  // Fetch saved addresses on mount so the address can be prefilled in one tap.
+  useEffect(() => {
+    const fetchAddresses = async () => {
+      try {
+        const response = await fetch('/api/customer/addresses', { credentials: 'include' });
+        if (!response.ok) return;
+        const data = await response.json();
+        setSavedAddresses(data.addresses ?? []);
+      } catch {
+        // Address book is a convenience; booking still works without it.
+      }
+    };
+    fetchAddresses();
+  }, []);
 
   // Fetch pricing data on mount
   useEffect(() => {
@@ -623,6 +646,48 @@ export default function CustomerNewOrderPage() {
 
               {laundryPickupForm.watch('pickupOption') === 'HOME_PICKUP' && (
                 <div className="space-y-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  {savedAddresses.length > 0 && (
+                    <div>
+                      <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
+                        <MapPin size={13} className="text-[#1A0A5E]" /> Saved addresses
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {savedAddresses.map((saved) => {
+                          const selected =
+                            laundryPickupForm.watch('pickupAddress') === saved.address;
+                          return (
+                            <button
+                              key={saved.id}
+                              type="button"
+                              onClick={() =>
+                                laundryPickupForm.setValue('pickupAddress', saved.address, {
+                                  shouldValidate: true,
+                                  shouldDirty: true,
+                                })
+                              }
+                              className={`max-w-full rounded-xl border px-3 py-2 text-left text-xs transition ${
+                                selected
+                                  ? 'border-[#1A0A5E] bg-white font-bold text-[#1A0A5E]'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                              }`}
+                            >
+                              <span className="flex items-center gap-1.5 font-semibold">
+                                {saved.label || 'Address'}
+                                {saved.isDefault && (
+                                  <span className="rounded-full bg-[#F5C200] px-1.5 py-0.5 text-[9px] font-extrabold uppercase text-[#1A0A5E]">
+                                    Default
+                                  </span>
+                                )}
+                              </span>
+                              <span className="mt-0.5 block max-w-[260px] truncate font-normal text-slate-500">
+                                {saved.address}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <div>
                     <AddressAutocomplete
                       id="pickup-address"
