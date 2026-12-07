@@ -697,7 +697,7 @@ export default function PartnerDashboardPage() {
                         </span>
                       </button>
 
-                      {!order.partnerAcceptedAt && (
+                      {order.status === 'PICKED_UP' && !order.partnerAcceptedAt && (
                         <div className="flex flex-col gap-2 sm:flex-row">
                           <button
                             type="button"
