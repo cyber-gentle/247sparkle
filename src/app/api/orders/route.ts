@@ -196,6 +196,10 @@ export async function POST(request: NextRequest) {
       if (!paystackResponse.status || paystackResponse.data.reference !== paymentReference) {
         throw new Error('Paystack returned an unexpected payment reference');
       }
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { paystackCheckoutUrl: paystackResponse.data.authorization_url },
+      });
 
       return NextResponse.json(
         {

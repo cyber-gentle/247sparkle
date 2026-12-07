@@ -191,6 +191,7 @@ model Order {
   totalAmount       Float
   totalKobo         Int         @default(0)
   paystackReference String?     @unique
+  paystackCheckoutUrl String?
   paymentConfirmedAt DateTime?
 
   // Rider & Partner assignment
