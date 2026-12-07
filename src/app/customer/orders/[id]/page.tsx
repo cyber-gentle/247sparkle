@@ -373,10 +373,19 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
         {/* Status is shown from the order record; stages are illustrative, not a timestamped history. */}
         <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 mb-4 sm:mb-6 shadow-sm">
           <h3 className="text-lg font-bold text-[#1A0A5E]">Order status</h3>
-          <p className="mt-2 text-sm font-semibold text-[#1A0A5E]">
-            {order.status.replace(/_/g, ' ')}
-          </p>
-          {currentStep >= 0 && (
+          {order.status === 'COMPLETED' ? (
+            <div className="mt-4 flex items-center gap-3 text-sm font-semibold text-[#1A0A5E]">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1A0A5E] text-white">
+                <CheckCircle2 size={18} aria-hidden="true" />
+              </span>
+              {order.serviceType === 'FUMIGATION' ? 'Completed' : 'Delivered'}
+            </div>
+          ) : (
+            <p className="mt-2 text-sm font-semibold text-[#1A0A5E]">
+              {order.status.replace(/_/g, ' ')}
+            </p>
+          )}
+          {order.status !== 'COMPLETED' && currentStep >= 0 && (
             <ol aria-label="Order progress" className="mt-5 space-y-3">
               {steps.map((step, index) => {
                 const Icon = step.icon;
