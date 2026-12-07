@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Clock, ShieldAlert, User, Power, Loader, LogOut, Package, CheckCheck } from 'lucide-react';
+import { Clock, ShieldAlert, Power, Loader, LogOut, Package, CheckCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';
@@ -184,15 +183,6 @@ export default function PartnerDashboardPage() {
               {partner?.businessName ?? 'Partner Dashboard'}
             </h1>
           </div>
-          <Link
-            href="/partner/profile"
-            aria-label="Business profile"
-            title="Business profile"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-[#1A0A5E] transition hover:bg-slate-50 sm:w-auto sm:gap-2 sm:px-3"
-          >
-            <User size={18} aria-hidden="true" />
-            <span className="hidden text-sm font-semibold sm:inline">Profile</span>
-          </Link>
           <button
             onClick={handleLogout}
             aria-label="Sign out"
