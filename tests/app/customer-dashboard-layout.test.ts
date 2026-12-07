@@ -9,14 +9,13 @@ describe('customer dashboard responsive shell', () => {
     expect(read('src/app/customer/layout.tsx')).toContain("'/customer/dashboard'");
   });
 
-  it('uses desktop-only sidebar offsets and opens a mobile drawer', () => {
+  it('uses desktop-only sidebar offsets and mobile bottom navigation', () => {
     const page = read('src/app/customer-dashboard/page.tsx');
     expect(page).toContain('lg:ml-16');
     expect(page).toContain('lg:ml-64');
     expect(page).toContain('lg:left-16');
     expect(page).toContain('lg:left-64');
-    expect(page).toContain('mobileOpen={mobileMenuOpen}');
-    expect(page).toContain('onNavigate={() => setMobileMenuOpen(false)}');
+    expect(page).toContain('<CustomerMobileNav />');
     expect(page).not.toContain('style={{ marginLeft:');
   });
 });

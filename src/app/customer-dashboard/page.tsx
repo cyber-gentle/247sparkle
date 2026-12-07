@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Toaster } from 'sonner';
 import CustomerSidebar from './components/CustomerSidebar';
 import CustomerTopbar from './components/CustomerTopbar';
-import NewOrderButton from '@/components/portal/NewOrderButton';
+import { CustomerMobileNav } from '@/components/portal/CustomerMobileNav';
 import CustomerKPICards from './components/CustomerKPICards';
 import ActiveOrderTracker from './components/ActiveOrderTracker';
 import RecentOrdersTable from './components/RecentOrdersTable';
@@ -21,7 +21,6 @@ interface CustomerProfile {
 
 export default function CustomerDashboardPage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const [orders, setOrders] = useState<any[]>([]);
@@ -86,24 +85,14 @@ export default function CustomerDashboardPage() {
   return (
     <div className="min-h-screen bg-gray-50 flex">
       <Toaster position="top-center" richColors />
-      <NewOrderButton />
+      <CustomerMobileNav />
 
       {/* Sidebar */}
       <CustomerSidebar
-        collapsed={sidebarCollapsed && !mobileMenuOpen}
+        collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-        mobileOpen={mobileMenuOpen}
-        onNavigate={() => setMobileMenuOpen(false)}
         customer={customer}
       />
-
-      {/* Mobile overlay */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 bg-black/40 z-30 lg:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
 
       {/* Main Content */}
       <div
@@ -117,12 +106,7 @@ export default function CustomerDashboardPage() {
             sidebarCollapsed ? 'lg:left-16' : 'lg:left-64'
           }`}
         >
-          <CustomerTopbar
-            sidebarCollapsed={sidebarCollapsed}
-            onMobileMenuToggle={() => setMobileMenuOpen(!mobileMenuOpen)}
-            mobileMenuOpen={mobileMenuOpen}
-            customerName={customer?.fullName}
-          />
+          <CustomerTopbar sidebarCollapsed={sidebarCollapsed} customerName={customer?.fullName} />
         </div>
 
         {/* Page Content */}
