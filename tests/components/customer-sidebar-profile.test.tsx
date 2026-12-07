@@ -6,20 +6,16 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/customer/dashboard',
   useRouter: () => ({ push: vi.fn() }),
 }));
-import CustomerSidebar from '@/app/customer-dashboard/components/CustomerSidebar';
+import CustomerSidebar, {
+  formatSidebarDate,
+} from '@/app/customer-dashboard/components/CustomerSidebar';
 
-describe('customer sidebar identity', () => {
-  it('shows only the first name in the branding area', () => {
-    const markup = renderToStaticMarkup(
-      <CustomerSidebar
-        collapsed={false}
-        onToggle={() => {}}
-        customer={{ fullName: 'Ada Okafor', email: 'ada@example.test' }}
-      />
-    );
-    expect(markup).toContain('>Ada</span>');
+describe('customer sidebar branding', () => {
+  it('formats a local date instead of showing customer information', () => {
+    const markup = renderToStaticMarkup(<CustomerSidebar collapsed={false} onToggle={() => {}} />);
+    expect(formatSidebarDate(new Date(2026, 11, 7, 12))).toBe('7 Dec 2026');
     expect(markup).not.toContain('Ada Okafor');
-    expect(markup).not.toContain('ada@example.test');
     expect(markup).not.toContain('Customer Portal');
+    expect(markup).toContain('w-56');
   });
 });
