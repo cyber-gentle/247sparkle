@@ -14,6 +14,7 @@ can be reverted as a unit.
 | 6 | `feat/live-refresh` | `useLiveRefresh` + `LiveBadge` across the four order lists | `feat/payout-notifications` |
 | 7 | `feat/saved-addresses` | Saved address chips at checkout | `feat/live-refresh` |
 | 8 | `feat/partner-portal` | 6 commits — shop availability, home sections, Payouts card, mobile layout | `feat/saved-addresses` |
+| 9 | `fix/partner-order-lifecycle` | 4 commits — response-window expiry sweep, decline reasons, routing notices, admin Pay button | `feat/partner-portal` |
 
 `backup/pre-split` holds the pre-restructure tip (`4480c44`) for comparison.
 
@@ -21,6 +22,7 @@ can be reverted as a unit.
 
 - Final tree equals the pre-split tree exactly (`ddf076b2d748`), so content did not change.
 - Every commit in the five split commits type-checks and passes all 374 tests independently.
+- Every commit on `fix/partner-order-lifecycle` type-checks on its own; the suite is 407 tests.
 - 270 commits, all authored and committed by `cyber-gentle <info.abdavid@gmail.com>`, no trailers.
 - `tsc --noEmit` clean and 374/374 tests pass on `main`.
 
@@ -32,6 +34,6 @@ History was rewritten, so the first push must be:
     git push origin fix/payments-and-security feat/customer-portal \
         fix/partner-order-response feat/cancellation-requests \
         feat/payout-notifications feat/live-refresh feat/saved-addresses \
-        feat/partner-portal
+        feat/partner-portal fix/partner-order-lifecycle
 
 Anyone with an existing clone has to re-clone rather than pull.
