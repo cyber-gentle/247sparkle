@@ -52,9 +52,6 @@ export default function CustomerOrderProgress({
               >
                 {label}
               </span>
-              {active && (
-                <span className="mt-1 text-[10px] font-semibold text-[#715700]">Current</span>
-              )}
               {index > current && <span className="sr-only">Upcoming</span>}
             </li>
           );
