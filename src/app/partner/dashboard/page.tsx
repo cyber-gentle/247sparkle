@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Clock,
@@ -17,6 +17,8 @@ import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';
 import { koboToNaira } from '@/lib/money';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import LiveBadge from '@/components/ui/LiveBadge';
 import PartnerNavigation, { type PartnerView } from '../PartnerNavigation';
 
 interface PartnerProfile {
@@ -136,6 +138,15 @@ export default function PartnerDashboardPage() {
     fetchProfile();
     fetchOrders();
   }, []);
+
+  // Live view: new incoming orders and status changes appear without a reload.
+  const refreshLive = useCallback(async () => {
+    await fetchOrders();
+  }, []);
+  const { lastUpdated: ordersUpdated, isRefreshing } = useLiveRefresh(refreshLive, {
+    intervalMs: 20_000,
+    paused: Boolean(selectedOrderId),
+  });
 
   useEffect(() => {
     if (view === 'earnings') fetchEarnings();
@@ -364,7 +375,10 @@ export default function PartnerDashboardPage() {
                   ? 'Earnings'
                   : 'Partner dashboard'}
             </h2>
-            <p className="mt-1 text-sm text-slate-500">Manage your business and incoming orders.</p>
+            <div className="mt-1 flex items-center gap-3">
+              <p className="text-sm text-slate-500">Manage your business and incoming orders.</p>
+              <LiveBadge lastUpdated={ordersUpdated} isRefreshing={isRefreshing} />
+            </div>
           </div>
         </div>
         {/* Approval banners */}

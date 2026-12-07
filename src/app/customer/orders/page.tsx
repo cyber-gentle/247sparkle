@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import LiveBadge from '@/components/ui/LiveBadge';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Package, Calendar, MapPin, Search, ChevronRight } from 'lucide-react';
@@ -37,13 +39,19 @@ export default function CustomerOrdersPage() {
     fetchOrders();
   }, []);
 
+  const refreshLive = useCallback(async () => {
+    await fetchOrders({ silent: true });
+  }, []);
+  const { lastUpdated, isRefreshing } = useLiveRefresh(refreshLive, { intervalMs: 30_000 });
+
   useEffect(() => {
     filterOrders();
   }, [orders, searchQuery, statusFilter, serviceFilter]);
 
-  const fetchOrders = async () => {
-    setLoadError(false);
-    setIsLoading(true);
+  // Silent refreshes keep the list current without flashing the loading state.
+  const fetchOrders = async ({ silent = false }: { silent?: boolean } = {}) => {
+    if (!silent) setLoadError(false);
+    if (!silent) setIsLoading(true);
     try {
       const response = await fetch('/api/orders', {
         credentials: 'include',
@@ -61,10 +69,12 @@ export default function CustomerOrdersPage() {
       setOrders(data.orders || []);
     } catch (error) {
       console.error('Error fetching orders:', error);
-      setLoadError(true);
-      toast.error('Failed to load orders');
+      if (!silent) {
+        setLoadError(true);
+        toast.error('Failed to load orders');
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   };
 
@@ -140,7 +150,10 @@ export default function CustomerOrdersPage() {
             >
               <ArrowLeft size={20} />
             </Link>
-            <h1 className="text-xl font-bold text-[#1A0A5E]">Orders</h1>
+            <div>
+              <h1 className="text-xl font-bold text-[#1A0A5E]">Orders</h1>
+              <LiveBadge lastUpdated={lastUpdated} isRefreshing={isRefreshing} />
+            </div>
           </div>
           <Link
             href="/customer/new-order"
@@ -213,7 +226,7 @@ export default function CustomerOrdersPage() {
             <p className="mt-1">Please check your connection and try again.</p>
             <button
               type="button"
-              onClick={fetchOrders}
+              onClick={() => fetchOrders()}
               className="mt-4 min-h-11 rounded-xl bg-[#1A0A5E] px-4 font-semibold text-white"
             >
               Try again
