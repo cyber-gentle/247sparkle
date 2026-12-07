@@ -28,6 +28,7 @@ import QRCode from 'react-qr-code';
 import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import PasswordField, { PASSWORD_MIN_LENGTH } from '@/components/ui/PasswordField';
+import PartnerNavigation from '../PartnerNavigation';
 
 import { NIGERIAN_BANKS } from '@/lib/banks';
 
@@ -310,7 +311,7 @@ export default function PartnerProfilePage() {
     } ${disabled ? 'bg-gray-100 cursor-not-allowed text-gray-400' : ''}`;
 
   return (
-    <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-purple-50">
+    <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-purple-50 pb-24 sm:pb-0">
       <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center gap-4">
           <Link href="/partner/dashboard" className="text-gray-600 hover:text-[#1A0A5E]">
@@ -883,6 +884,7 @@ export default function PartnerProfilePage() {
           )}
         </div>
       </div>
+      <PartnerNavigation active="profile" mobileOnly />
     </main>
   );
 }
