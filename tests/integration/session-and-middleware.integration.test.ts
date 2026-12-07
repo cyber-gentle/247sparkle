@@ -24,9 +24,12 @@ describe('database-backed session and middleware behavior', () => {
     );
     expect(success.status).toBe(200);
     const cookie = success.headers.get('set-cookie');
-    expect(cookie).toContain('auth_token=');
+    // Sessions are role-scoped: a customer token must never land in the shared
+    // auth_token cookie, so one role's session cannot be replayed as another.
+    expect(cookie).toContain('auth_token_customer=');
+    expect(cookie).not.toMatch(/(^|;\s*)auth_token=/);
     expect(cookie).toContain('HttpOnly');
-    const token = cookie?.match(/auth_token=([^;]+)/)?.[1];
+    const token = cookie?.match(/auth_token_customer=([^;]+)/)?.[1];
     expect(token).toBeTruthy();
     await expect(verifyToken(token!)).resolves.toMatchObject({ userId: user.id, role: 'CUSTOMER' });
 

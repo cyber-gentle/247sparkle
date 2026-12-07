@@ -10,7 +10,10 @@ import { initiatePartnerPayout, PayoutError, reconcilePartnerPayout } from '@/li
  * Safe to retry: an existing transfer reference is verified instead of sending
  * a second transfer, and a paid record is returned untouched.
  */
-export async function POST(request: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ orderId: string }> }
+) {
   const limited = await rateLimitRequest(request, 'partner-payout', RATE_LIMIT_POLICIES.mutation);
   if (limited) return limited;
 
@@ -45,7 +48,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 /**
  * GET /api/admin/partner-payouts/[orderId] - reconcile against Paystack.
  */
-export async function GET(request: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ orderId: string }> }
+) {
   const auth = await requireRole(request, ['ADMIN']);
   if (!auth.ok) return auth.response;
 

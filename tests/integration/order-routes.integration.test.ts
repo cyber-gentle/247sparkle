@@ -164,6 +164,11 @@ describe('database-backed customer order routes', () => {
     expect(response.status).toBe(200);
     const payload = await response.json();
     expect(payload.orders).toHaveLength(1);
-    expect(payload.orders[0]).toMatchObject({ customerId: first.customer.id, totalKobo: 100_000 });
+    // The list endpoint deliberately returns an allowlist: it never exposes the
+    // owning customer's id or internal kobo totals, so assert on the fields it
+    // does return instead of reintroducing the leak.
+    expect(payload.orders[0]).toMatchObject({ totalAmount: 1000, serviceType: 'LAUNDRY' });
+    expect(payload.orders[0]).not.toHaveProperty('customerId');
+    expect(payload.orders[0]).not.toHaveProperty('totalKobo');
   });
 });
