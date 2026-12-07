@@ -11,11 +11,19 @@ vi.mock('axios', () => ({
   },
 }));
 
-import { initializePayment, verifyPayment } from '../../src/lib/paystack';
+import { getNigerianBanks, initializePayment, verifyPayment } from '../../src/lib/paystack';
 
 describe('Paystack client boundary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('queries Paystack using its Nigeria country filter', async () => {
+    const banks = [{ id: 1, name: 'Access Bank', code: '044' }];
+    paystackHttp.get.mockResolvedValue({ data: { status: true, data: banks } });
+
+    await expect(getNigerianBanks()).resolves.toEqual(banks);
+    expect(paystackHttp.get).toHaveBeenCalledWith('/bank?country=nigeria');
   });
 
   it('rejects a non-positive or non-integer payment amount before any Paystack call', async () => {

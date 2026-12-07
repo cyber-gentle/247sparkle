@@ -33,9 +33,13 @@ const FALLBACK_BANKS = [
 export async function GET(request: NextRequest) {
   try {
     const banks = await getNigerianBanks();
+    if (!Array.isArray(banks) || banks.length === 0) {
+      throw new Error('Paystack returned an empty or invalid bank list');
+    }
     return NextResponse.json({ banks }, { status: 200 });
   } catch (error) {
-    // Fallback to static bank list so forms remain operable
-    return NextResponse.json({ banks: FALLBACK_BANKS }, { status: 200 });
+    console.error('Bank list unavailable from Paystack; using fallback:', error);
+    // Fallback codes can change; account resolution must still verify details.
+    return NextResponse.json({ banks: FALLBACK_BANKS, fallback: true }, { status: 200 });
   }
 }
