@@ -311,18 +311,6 @@ export default function PartnerDashboardPage() {
         )}
         {view === 'earnings' && (
           <div className="space-y-4">
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h3 className="text-lg font-bold text-[#1A0A5E]">Payment records not set up yet</h3>
-              <p className="mt-2 text-sm text-slate-600">
-                Completed orders and partner payments aren&apos;t being recorded in Sparkle yet, so
-                earnings totals are unavailable. They&apos;ll appear here once records are
-                available.
-              </p>
-              <p className="mt-3 text-xs text-slate-500">
-                If you believe you&apos;re owed payment, contact Sparkle support.
-              </p>
-            </section>
-
             <section
               aria-label="Sample earnings overview"
               className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5"
