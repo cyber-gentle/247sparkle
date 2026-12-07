@@ -10,7 +10,6 @@ const FALLBACK_BANKS = [
   { id: 5, name: 'First Bank of Nigeria', code: '011' },
   { id: 6, name: 'First City Monument Bank (FCMB)', code: '214' },
   { id: 7, name: 'Guaranty Trust Bank (GTBank)', code: '058' },
-  { id: 8, name: 'Heritage Bank', code: '030' },
   { id: 9, name: 'Keystone Bank', code: '082' },
   { id: 10, name: 'Kuda Bank', code: '50211' },
   { id: 11, name: 'Moniepoint MFB', code: '50515' },

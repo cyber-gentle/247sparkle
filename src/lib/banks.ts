@@ -6,7 +6,6 @@ export const NIGERIAN_BANKS = [
   { name: 'First Bank of Nigeria', code: '011' },
   { name: 'First City Monument Bank (FCMB)', code: '214' },
   { name: 'Guaranty Trust Bank (GTBank)', code: '058' },
-  { name: 'Heritage Bank', code: '030' },
   { name: 'Keystone Bank', code: '082' },
   { name: 'Kuda Bank', code: '090267' },
   { name: 'Moniepoint MFB', code: '50515' },
