@@ -15,6 +15,14 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
+export function formatSidebarDate(date: Date) {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+}
+
 const NAV_ITEMS = [
   {
     id: 'nav-dashboard',
@@ -46,7 +54,6 @@ interface CustomerSidebarProps {
   onToggle: () => void;
   mobileOpen?: boolean;
   onNavigate?: () => void;
-  customer?: { fullName: string; email: string } | null;
 }
 
 export default function CustomerSidebar({
@@ -54,23 +61,17 @@ export default function CustomerSidebar({
   onToggle,
   mobileOpen = false,
   onNavigate,
-  customer,
 }: CustomerSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [profileName, setProfileName] = useState('');
+  const [today, setToday] = useState('');
 
   useEffect(() => {
-    if (customer !== undefined) return;
-    const controller = new AbortController();
-    fetch('/api/customer/profile', { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => setProfileName(data?.customer?.fullName || ''))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [customer]);
-
-  const firstName = (customer?.fullName || profileName).trim().split(/\s+/)[0];
+    const refreshDate = () => setToday(formatSidebarDate(new Date()));
+    refreshDate();
+    const interval = window.setInterval(refreshDate, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -81,7 +82,7 @@ export default function CustomerSidebar({
   return (
     <aside
       className={`fixed left-0 top-0 bottom-0 z-40 flex flex-col bg-[#1A0A5E] transition-all duration-300 ease-in-out ${
-        collapsed ? 'w-16' : 'w-64'
+        collapsed ? 'w-16' : 'w-56'
       } ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}
     >
       {/* Logo */}
@@ -95,8 +96,8 @@ export default function CustomerSidebar({
               <span className="text-[#F5C200]">247</span>
               <span className="text-[#CC0000]"> Sparkle</span>
             </span>
-            {firstName && (
-              <span className="mt-1 truncate text-xs font-medium text-white/80">{firstName}</span>
+            {today && (
+              <span className="mt-1 truncate text-xs font-medium text-white/80">{today}</span>
             )}
           </div>
         )}
