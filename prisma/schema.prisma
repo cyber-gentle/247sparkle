@@ -201,6 +201,15 @@ model Order {
   partnerId         String?
   partner           Partner?    @relation(fields: [partnerId], references: [id], onDelete: SetNull)
 
+  // Partner acceptance of a routed order. Auto-routed orders wait for the
+  // partner to accept before the rider is directed to drop off.
+  partnerAcceptedAt DateTime?
+  partnerRejectedAt DateTime?
+  partnerRejectReason String?
+
+  // Partner response deadline; lapsing re-routes the order to another partner.
+  partnerResponseDueAt DateTime?
+
   // Order items (for laundry)
   items             OrderItem[]
 

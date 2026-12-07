@@ -10,6 +10,7 @@ import {
 } from '@/lib/order-state';
 import { partnerPayoutFromOrder } from '@/lib/commission-rates';
 import { RIDER_COMMISSION_KOBO } from '@/lib/commission-rates';
+import { PARTNER_RESPONSE_WINDOW_MS } from '@/lib/order-state';
 
 type DatabaseTransaction = Prisma.TransactionClient;
 
@@ -320,7 +321,15 @@ export async function transitionPaidOrder({
       if (partner) {
         const routed = await tx.order.updateMany({
           where: { id: orderId, partnerId: null },
-          data: { partnerId: partner.id },
+          data: {
+            partnerId: partner.id,
+            // The partner has until the end of the day to accept; a lapse
+            // sends the order to the next available shop.
+            partnerResponseDueAt: new Date(Date.now() + PARTNER_RESPONSE_WINDOW_MS),
+            partnerAcceptedAt: null,
+            partnerRejectedAt: null,
+            partnerRejectReason: null,
+          },
         });
         if (routed.count === 1) {
           await tx.auditLog.create({

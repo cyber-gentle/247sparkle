@@ -50,6 +50,7 @@ export async function GET(request: NextRequest) {
       // "Ready for pickup" is actionable while the items are still being
       // cleaned at the shop.
       canMarkReady: o.status === 'IN_CLEANING',
+      partnerAcceptedAt: o.partnerAcceptedAt,
       customer: {
         name: o.customer?.user.fullName ?? 'Unknown',
         phone: o.customer?.user.phone ?? '',

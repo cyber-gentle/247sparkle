@@ -255,10 +255,11 @@ describe('Partner auto-routing on pickup', () => {
       actorUserId: 'user-rider',
     });
 
-    expect(tx.order.updateMany).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ data: { partnerId: 'partner-b' } })
-    );
+    const routingCall = tx.order.updateMany.mock.calls[1][0];
+    expect(routingCall.data).toMatchObject({ partnerId: 'partner-b' });
+    // The routed partner gets a response window; acceptance is still pending.
+    expect(routingCall.data.partnerResponseDueAt).toBeInstanceOf(Date);
+    expect(routingCall.data.partnerAcceptedAt).toBeNull();
   });
 
   it('leaves the order unrouted when no partner is available', async () => {

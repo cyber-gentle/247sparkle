@@ -52,3 +52,10 @@ export function assertOrderTransition(from: string, to: string): asserts to is O
     throw new Error(`Invalid order transition: ${from} → ${to}`);
   }
 }
+
+/**
+ * How long a partner has to accept an auto-routed laundry order. Routing
+ * happens at pickup; a partner that does not answer in time has the order
+ * re-routed to the next available shop.
+ */
+export const PARTNER_RESPONSE_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
