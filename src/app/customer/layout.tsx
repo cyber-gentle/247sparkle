@@ -6,8 +6,8 @@ import { Toaster } from 'sonner';
 import PortalShell from '@/components/portal/PortalShell';
 import CustomerSidebar from '@/app/customer-dashboard/components/CustomerSidebar';
 
-/** Public routes under /customer that must render without portal chrome. */
-const BARE_ROUTES = ['/customer/login', '/customer/signup'];
+/** Routes that render without this shell. The dashboard has its own chrome. */
+const BARE_ROUTES = ['/customer/login', '/customer/signup', '/customer/dashboard'];
 
 /**
  * Persistent chrome for the customer portal.
