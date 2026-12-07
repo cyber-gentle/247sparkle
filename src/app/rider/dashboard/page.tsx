@@ -17,6 +17,8 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import LiveBadge from '@/components/ui/LiveBadge';
 import AppLogo from '@/components/ui/AppLogo';
 
 interface Job {
@@ -97,6 +99,11 @@ export default function RiderDashboardPage() {
     fetchDashboard();
   }, [fetchDashboard]);
 
+  const refreshLive = useCallback(async () => {
+    await fetchDashboard();
+  }, [fetchDashboard]);
+  const { lastUpdated, isRefreshing } = useLiveRefresh(refreshLive, { intervalMs: 20_000 });
+
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
     router.push('/rider/login');
@@ -157,9 +164,12 @@ export default function RiderDashboardPage() {
       <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center gap-4">
           <AppLogo size={32} src="/images/logo.jpeg" />
-          <h1 className="text-xl font-bold text-[#1A0A5E] flex-1">
-            {rider ? `Welcome back, ${rider.fullName.split(' ')[0]}` : 'Rider Dashboard'}
-          </h1>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-xl font-bold text-[#1A0A5E]">
+              {rider ? `Welcome back, ${rider.fullName.split(' ')[0]}` : 'Rider Dashboard'}
+            </h1>
+            <LiveBadge lastUpdated={lastUpdated} isRefreshing={isRefreshing} />
+          </div>
           <Link
             href="/rider/earnings"
             className="text-sm font-semibold text-[#1A0A5E] hover:underline flex items-center gap-1"

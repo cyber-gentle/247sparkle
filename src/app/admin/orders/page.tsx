@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Loader, Search, UserPlus, ArrowRightCircle, Store, Banknote } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
+import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import LiveBadge from '@/components/ui/LiveBadge';
 
 type Order = {
   id: string;
@@ -85,6 +87,14 @@ export default function AdminOrdersPage() {
     loadRiders();
     loadPartners();
   }, []);
+
+  const refreshLive = useCallback(async () => {
+    const res = await fetch('/api/admin/orders');
+    if (!res.ok) throw new Error('refresh failed');
+    const data = await res.json();
+    setOrders(data.orders ?? []);
+  }, []);
+  const { lastUpdated, isRefreshing } = useLiveRefresh(refreshLive, { intervalMs: 20_000 });
 
   async function load() {
     try {
@@ -267,6 +277,9 @@ export default function AdminOrdersPage() {
             Admin Portal
           </p>
           <h1 className="mt-2 text-3xl font-extrabold text-[#1A0A5E]">Orders Management</h1>
+          <div className="mt-1">
+            <LiveBadge lastUpdated={lastUpdated} isRefreshing={isRefreshing} />
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             Monitor all platform orders across every service type and status.
           </p>
