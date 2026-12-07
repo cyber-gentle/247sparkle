@@ -25,6 +25,7 @@ export default function CustomerDashboardPage() {
   const [customer, setCustomer] = useState<CustomerProfile | null>(null);
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     async function loadDashboardData() {
@@ -33,6 +34,8 @@ export default function CustomerDashboardPage() {
           fetch('/api/customer/profile'),
           fetch('/api/orders'),
         ]);
+
+        if (!profileRes.ok || !ordersRes.ok) throw new Error('Dashboard data is unavailable');
 
         if (profileRes.ok) {
           const profileData = await profileRes.json();
@@ -47,6 +50,7 @@ export default function CustomerDashboardPage() {
         }
       } catch (error) {
         console.error('Failed to load dashboard data:', error);
+        setLoadError(true);
       } finally {
         setIsLoading(false);
       }
@@ -122,21 +126,22 @@ export default function CustomerDashboardPage() {
         {/* Page Content */}
         <main className="flex-1 min-w-0 pt-24 pb-6 px-4 sm:px-6 xl:px-8 2xl:px-10 max-w-screen-2xl w-full mx-auto">
           {/* Greeting */}
-          <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
+          <div className="mb-6 flex items-start justify-between flex-wrap gap-4 pt-1">
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <Sparkles size={18} className="text-[#F5C200]" />
-                <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-[0.16em]">
                   Customer Portal
                 </span>
               </div>
-              <h1 className="text-2xl lg:text-3xl font-extrabold text-[#1A0A5E]">
-                Welcome back,{' '}
-                <span className="text-[#CC0000]">{isLoading ? '...' : firstName}</span> 👋
+              <h1 className="mt-2 text-2xl lg:text-3xl leading-tight font-extrabold tracking-tight text-[#1A0A5E]">
+                Welcome back, {isLoading ? '...' : firstName} <span aria-hidden="true">👋</span>
               </h1>
               <p className="text-sm text-gray-500 mt-1">
                 {isLoading ? (
                   'Loading your account summary...'
+                ) : loadError ? (
+                  'Your account summary is temporarily unavailable.'
                 ) : activeOrders.length === 0 ? (
                   'No active orders right now. Ready to book laundry or certified fumigation?'
                 ) : activeOrders.length === 1 ? (
@@ -153,37 +158,55 @@ export default function CustomerDashboardPage() {
                 )}
               </p>
             </div>
-            <div className="flex items-center gap-2 text-xs text-gray-400 bg-white border border-gray-200 rounded-xl px-3 py-2">
-              <div className="w-2 h-2 rounded-full bg-green-400" />
-              Live Dashboard
+            <div className="hidden sm:flex items-center gap-2 text-xs font-medium text-slate-500 bg-white border border-slate-200 rounded-xl px-3 py-2">
+              Your account overview
             </div>
           </div>
 
-          {/* KPI Cards */}
-          <div className="mb-6">
-            <CustomerKPICards
-              totalOrders={totalOrders}
-              activeOrders={activeOrders.length}
-              completedOrders={completedOrders.length}
-              totalSpent={totalSpent}
-              isLoading={isLoading}
-            />
-          </div>
-
-          {/* Main Grid */}
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
-            {/* Active Tracker + Recent Orders — Left 2 cols */}
-            <div className="xl:col-span-2 space-y-6">
-              <ActiveOrderTracker order={mostActiveOrder} isLoading={isLoading} />
-              <RecentOrdersTable />
+          {loadError ? (
+            <div
+              role="alert"
+              className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950"
+            >
+              <p className="font-semibold">We couldn’t load your dashboard.</p>
+              <p className="mt-1 text-amber-800">Please check your connection and try again.</p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="mt-4 min-h-11 rounded-xl bg-[#1A0A5E] px-4 font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A0A5E]"
+              >
+                Try again
+              </button>
             </div>
+          ) : (
+            <>
+              {/* KPI Cards */}
+              <div className="mb-6">
+                <CustomerKPICards
+                  totalOrders={totalOrders}
+                  activeOrders={activeOrders.length}
+                  completedOrders={completedOrders.length}
+                  totalSpent={totalSpent}
+                  isLoading={isLoading}
+                />
+              </div>
 
-            {/* Right Column */}
-            <div className="space-y-6">
-              <QuickActions />
-              <CertificatesWidget />
-            </div>
-          </div>
+              {/* Main Grid */}
+              <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
+                {/* Active Tracker + Recent Orders — Left 2 cols */}
+                <div className="xl:col-span-2 space-y-6">
+                  <ActiveOrderTracker order={mostActiveOrder} isLoading={isLoading} />
+                  <RecentOrdersTable />
+                </div>
+
+                {/* Right Column */}
+                <div className="space-y-6">
+                  <QuickActions />
+                  <CertificatesWidget />
+                </div>
+              </div>
+            </>
+          )}
         </main>
       </div>
     </div>

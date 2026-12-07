@@ -100,8 +100,8 @@ export default function ActiveOrderTracker({ order, isLoading = false }: ActiveO
   return (
     <div className="bg-white rounded-2xl border border-gray-100 shadow-card overflow-hidden">
       {/* Header */}
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="px-4 sm:px-5 py-4 border-b border-gray-100 flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2">
             <div className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
             <span className="text-sm font-bold text-[#1A0A5E]">Active Order Tracker</span>
@@ -112,7 +112,8 @@ export default function ActiveOrderTracker({ order, isLoading = false }: ActiveO
         </div>
         <button
           onClick={() => setExpanded(!expanded)}
-          className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors text-gray-500"
+          className="min-h-11 min-w-11 flex items-center justify-center rounded-lg hover:bg-gray-100 transition-colors text-gray-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A0A5E]"
+          aria-expanded={expanded}
           aria-label={expanded ? 'Collapse tracker' : 'Expand tracker'}
         >
           {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -122,7 +123,7 @@ export default function ActiveOrderTracker({ order, isLoading = false }: ActiveO
       {expanded && (
         <div className="p-5">
           {/* Order Details Row */}
-          <div className="grid grid-cols-3 gap-4 mb-6 p-4 bg-slate-50 rounded-xl">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6 p-4 bg-slate-50 rounded-xl">
             <div>
               <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">
                 Service
@@ -147,7 +148,7 @@ export default function ActiveOrderTracker({ order, isLoading = false }: ActiveO
             </div>
             <div>
               <div className="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">
-                Amount Due
+                {order.paymentStatus === 'PAID' ? 'Total paid' : 'Amount due'}
               </div>
               <div className="text-sm font-black text-[#1A0A5E] font-mono">
                 ₦{(order.totalAmount || 0).toLocaleString()}
