@@ -7,7 +7,6 @@ import CustomerTopbar from './components/CustomerTopbar';
 import { CustomerMobileNav } from '@/components/portal/CustomerMobileNav';
 import CustomerKPICards from './components/CustomerKPICards';
 import CustomerWelcomeBanner from './components/CustomerWelcomeBanner';
-import ActiveOrderTracker from './components/ActiveOrderTracker';
 import RecentOrdersTable from './components/RecentOrdersTable';
 import QuickActions from './components/QuickActions';
 import CertificatesWidget from './components/CertificatesWidget';
@@ -73,8 +72,6 @@ export default function CustomerDashboardPage() {
   );
 
   const completedOrders = orders.filter((o) => o.status === 'COMPLETED');
-
-  const mostActiveOrder = activeOrders[0] || null;
 
   const firstName = customer?.fullName ? customer.fullName.split(' ')[0] : 'there';
 
@@ -171,10 +168,9 @@ export default function CustomerDashboardPage() {
 
               {/* Main Grid */}
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
-                {/* Active Tracker + Recent Orders — Left 2 cols */}
+                {/* Recent orders */}
                 <div className="xl:col-span-2 space-y-6">
                   <RecentOrdersTable />
-                  <ActiveOrderTracker order={mostActiveOrder} isLoading={isLoading} />
                 </div>
 
                 {/* Right Column */}
