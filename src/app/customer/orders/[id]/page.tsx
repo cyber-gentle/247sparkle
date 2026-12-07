@@ -21,7 +21,6 @@ import {
   Shield,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';
 
 interface OrderDetails {
@@ -244,8 +243,8 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
   };
 
   const getCurrentStepIndex = (status: string, steps: any[]) => {
-    const index = steps.findIndex((step) => step.key === status);
-    return index === -1 ? 0 : index;
+    const normalizedStatus = status === 'PAID_UNASSIGNED' ? 'PENDING' : status;
+    return steps.findIndex((step) => step.key === normalizedStatus);
   };
 
   const formatDate = (dateString: string) => {
@@ -270,7 +269,27 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
   }
 
   if (!order) {
-    return null;
+    return (
+      <main className="mx-auto max-w-5xl px-4 py-10" role="alert">
+        <h1 className="text-lg font-bold text-[#1A0A5E]">We couldn’t load this order.</h1>
+        <p className="mt-2 text-sm text-slate-600">Please try again or return to your orders.</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="min-h-11 rounded-xl bg-[#1A0A5E] px-4 text-sm font-semibold text-white"
+          >
+            Try again
+          </button>
+          <Link
+            href="/customer/orders"
+            className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 text-sm font-semibold text-[#1A0A5E]"
+          >
+            Back to orders
+          </Link>
+        </div>
+      </main>
+    );
   }
 
   const ServiceIcon = getServiceIcon(order.serviceType);
@@ -280,35 +299,38 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-[#F5C200]/10">
       {/* Header */}
-      <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Link href="/customer/orders" className="text-gray-600 hover:text-[#1A0A5E]">
+      <header className="bg-white border-b border-gray-200 sticky top-14 lg:top-0 z-10">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Link
+              href="/customer/orders"
+              aria-label="Back to orders"
+              className="flex h-11 w-11 -ml-2 items-center justify-center rounded-lg text-gray-600 hover:text-[#1A0A5E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A0A5E]"
+            >
               <ArrowLeft size={20} />
             </Link>
-            <AppLogo size={32} src="/images/logo.jpeg" />
             <h1 className="text-xl font-bold text-[#1A0A5E]">Order Details</h1>
           </div>
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto px-6 py-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
         {/* Order Header Card */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 mb-6 shadow-sm">
-          <div className="flex items-start justify-between mb-6">
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 mb-4 sm:mb-6 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-4 mb-5">
             <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-xl bg-[#1A0A5E] flex items-center justify-center">
-                <ServiceIcon size={32} className="text-white" />
+              <div className="w-12 h-12 sm:w-16 sm:h-16 shrink-0 rounded-xl bg-[#1A0A5E] flex items-center justify-center">
+                <ServiceIcon size={25} className="text-white" />
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-[#1A0A5E]">
+                <h2 className="text-lg sm:text-2xl font-bold text-[#1A0A5E]">
                   {getServiceLabel(order.serviceType)}
                 </h2>
                 <p className="text-sm text-gray-500">{formatOrderNumber(order.id)}</p>
               </div>
             </div>
             <div className="text-right">
-              <div className="text-3xl font-bold text-[#1A0A5E]">
+              <div className="text-xl sm:text-3xl font-bold tabular-nums text-[#1A0A5E]">
                 ₦{order.totalAmount.toLocaleString()}
               </div>
               <div className="text-sm text-gray-500 mt-1">
@@ -348,55 +370,44 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
           </div>
         </div>
 
-        {/* Status Timeline */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-8 mb-6 shadow-sm">
-          <h3 className="text-lg font-bold text-[#1A0A5E] mb-6">Order Status</h3>
-          <div className="relative">
-            <div className="flex justify-between items-start">
+        {/* Status is shown from the order record; stages are illustrative, not a timestamped history. */}
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 mb-4 sm:mb-6 shadow-sm">
+          <h3 className="text-lg font-bold text-[#1A0A5E]">Order status</h3>
+          <p className="mt-2 text-sm font-semibold text-[#1A0A5E]">
+            {order.status.replace(/_/g, ' ')}
+          </p>
+          {currentStep >= 0 && (
+            <ol aria-label="Order progress" className="mt-5 space-y-3">
               {steps.map((step, index) => {
                 const Icon = step.icon;
-                const isCompleted = index <= currentStep;
-                const isCurrent = index === currentStep;
+                const reached = index <= currentStep;
                 return (
-                  <div key={step.key} className="flex flex-col items-center flex-1">
-                    <div
-                      className={`w-12 h-12 rounded-full flex items-center justify-center border-2 ${
-                        isCompleted
-                          ? 'bg-green-500 border-green-500 text-white'
-                          : 'bg-white border-gray-300 text-gray-400'
-                      } ${isCurrent ? 'ring-4 ring-green-200' : ''}`}
+                  <li
+                    key={step.key}
+                    className={`flex items-center gap-3 text-sm ${reached ? 'font-semibold text-[#1A0A5E]' : 'text-slate-500'}`}
+                    aria-current={index === currentStep ? 'step' : undefined}
+                  >
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${reached ? 'bg-[#1A0A5E] text-white' : 'bg-slate-100 text-slate-500'}`}
                     >
-                      <Icon size={20} />
-                    </div>
-                    <p
-                      className={`text-xs font-semibold mt-2 text-center ${
-                        isCompleted ? 'text-[#1A0A5E]' : 'text-gray-400'
-                      }`}
-                    >
-                      {step.label}
-                    </p>
-                    {index < steps.length - 1 && (
-                      <div
-                        className={`absolute h-0.5 ${
-                          index < currentStep ? 'bg-green-500' : 'bg-gray-300'
-                        }`}
-                        style={{
-                          top: '24px',
-                          left: `${(index + 0.5) * (100 / steps.length)}%`,
-                          width: `${100 / steps.length}%`,
-                        }}
-                      />
+                      <Icon size={16} aria-hidden="true" />
+                    </span>
+                    {step.label}
+                    {index === currentStep && (
+                      <span className="ml-auto rounded-full bg-[#F5C200]/20 px-2.5 py-1 text-xs font-bold text-[#604b00]">
+                        Current
+                      </span>
                     )}
-                  </div>
+                  </li>
                 );
               })}
-            </div>
-          </div>
+            </ol>
+          )}
         </div>
 
         {/* Order Items */}
         {order.items && order.items.length > 0 && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-8 mb-6 shadow-sm">
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 mb-4 sm:mb-6 shadow-sm">
             <h3 className="text-lg font-bold text-[#1A0A5E] mb-4">Order Items</h3>
             <div className="space-y-3">
               {order.items.map((item, index) => (
@@ -434,7 +445,7 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
 
         {/* Delivery Information */}
         {(order.pickupAddress || order.deliveryAddress) && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-8 mb-6 shadow-sm">
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 mb-4 sm:mb-6 shadow-sm">
             <h3 className="text-lg font-bold text-[#1A0A5E] mb-4">Delivery Information</h3>
             <div className="space-y-4">
               {order.pickupAddress && (
@@ -473,7 +484,7 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
 
         {/* Certificate */}
         {order.certificate && (
-          <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-2xl border-2 border-green-200 p-8 mb-6">
+          <div className="bg-gradient-to-r from-green-50 to-emerald-50 rounded-2xl border-2 border-green-200 p-5 sm:p-8 mb-6">
             <div className="flex items-center gap-3 mb-3">
               <Shield size={24} className="text-green-600" />
               <h3 className="text-lg font-bold text-green-900">Fumigation Certificate Issued</h3>
@@ -496,7 +507,7 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
 
         {/* Rider Information */}
         {order.rider && (
-          <div className="bg-white rounded-2xl border border-gray-200 p-8 shadow-sm">
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 shadow-sm">
             <h3 className="text-lg font-bold text-[#1A0A5E] mb-4">Rider Information</h3>
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 rounded-full bg-[#1A0A5E] flex items-center justify-center text-white font-bold">
