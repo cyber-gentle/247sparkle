@@ -365,7 +365,7 @@ export default function PartnerDashboardPage() {
                   ? 'Earnings'
                   : 'Partner dashboard'}
             </h2>
-            <div className="mt-1 flex items-center gap-3">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
               <p className="text-sm text-slate-500">Manage your business and incoming orders.</p>
               <LiveBadge lastUpdated={ordersUpdated} isRefreshing={isRefreshing} />
             </div>
@@ -494,8 +494,8 @@ export default function PartnerDashboardPage() {
               aria-label="Earnings summary"
               className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                <div className="min-w-0">
                   <h2 className="font-bold text-[#1A0A5E]">Payouts</h2>
                   <p className="mt-1 text-sm text-slate-500">
                     Today&apos;s earnings and what&apos;s still outstanding.
@@ -509,28 +509,28 @@ export default function PartnerDashboardPage() {
                   View earnings
                 </a>
               </div>
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <div className="rounded-xl bg-slate-50 p-3">
+              <div className="mt-4 grid gap-2 sm:grid-cols-3 sm:gap-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5 sm:block sm:p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
                     Earned today
                   </p>
-                  <p className="mt-1 text-lg font-extrabold text-[#1A0A5E]">
+                  <p className="text-base font-extrabold tabular-nums text-[#1A0A5E] sm:mt-1 sm:text-lg">
                     {formatNaira(todayEarnedKobo)}
                   </p>
                 </div>
-                <div className="rounded-xl bg-green-50 p-3">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-green-50 px-3 py-2.5 sm:block sm:p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-green-700">
                     Paid
                   </p>
-                  <p className="mt-1 text-lg font-extrabold text-green-800">
+                  <p className="text-base font-extrabold tabular-nums text-green-800 sm:mt-1 sm:text-lg">
                     {formatNaira(earnings?.paidKobo ?? 0)}
                   </p>
                 </div>
-                <div className="col-span-2 rounded-xl bg-amber-50 p-3 sm:col-span-1">
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 px-3 py-2.5 sm:block sm:p-3">
                   <p className="text-[11px] font-bold uppercase tracking-wide text-amber-700">
                     Awaiting payment
                   </p>
-                  <p className="mt-1 text-lg font-extrabold text-amber-800">
+                  <p className="text-base font-extrabold tabular-nums text-amber-800 sm:mt-1 sm:text-lg">
                     {formatNaira(earnings?.awaitingPaymentKobo ?? 0)}
                   </p>
                 </div>
@@ -539,8 +539,8 @@ export default function PartnerDashboardPage() {
 
             {/* Active work */}
             <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="min-w-0">
                   <h2 className="font-bold text-[#1A0A5E]">In your shop</h2>
                   <p className="mt-1 text-sm text-slate-500">
                     {ordersLoading
@@ -570,17 +570,17 @@ export default function PartnerDashboardPage() {
                         }}
                         className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition hover:bg-slate-50"
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-semibold text-slate-800">
                             {formatOrderNumber(order.id)} · {order.customer.name}
                           </p>
-                          <p className="text-xs text-slate-500">
+                          <p className="truncate text-xs text-slate-500">
                             {order.itemCount} item{order.itemCount === 1 ? '' : 's'} ·{' '}
                             {order.status.replace(/_/g, ' ').toLowerCase()}
                           </p>
                         </div>
                         <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          className={`ml-1 shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
                             ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
                           }`}
                         >
