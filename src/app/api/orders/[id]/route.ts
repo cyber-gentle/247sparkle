@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { requireSession } from '@/lib/api-auth';
 import { RIDER_TASK_FEE_NAIRA } from '@/lib/commission-rates';
+import { getCustomerOrderStatus, getCustomerProgressStage } from '@/lib/customer-order-status';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireSession(request);
@@ -79,6 +80,47 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    // Customers receive a deliberately limited response; staff roles retain
+    // operational data below. The payment reference is needed for callback verification.
+    if (userRole === 'CUSTOMER') {
+      return NextResponse.json(
+        {
+          order: {
+            id: order.id,
+            serviceType: order.serviceType,
+            status: getCustomerOrderStatus(order.status, order.serviceType),
+            progressStage: getCustomerProgressStage(order.status),
+            paymentStatus: order.paymentStatus,
+            paystackReference: order.paystackReference,
+            totalAmount: order.totalAmount,
+            createdAt: order.createdAt,
+            pickupOption: order.pickupOption,
+            pickupAddress: order.pickupAddress,
+            deliveryAddress: order.deliveryAddress,
+            scheduledDate: order.scheduledDate,
+            scheduledTime: order.scheduledTime,
+            items: order.items.map((item) => ({
+              id: item.id,
+              itemName: item.itemName,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              subtotal: item.subtotal,
+              isWhiteGroup: item.isWhiteGroup,
+            })),
+            certificate: order.certificate
+              ? {
+                  certificateNumber: order.certificate.certificateNumber,
+                  issuedAt: order.certificate.issuedAt,
+                  propertyType: order.certificate.propertyType,
+                  propertyAddress: order.certificate.propertyAddress,
+                }
+              : null,
+          },
+        },
+        { status: 200 }
+      );
+    }
+
     const isRider = userRole === 'RIDER';
     const riderCommission = isRider
       ? order.commissions?.find((c) => c.rider?.userId === userId)
@@ -122,8 +164,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             fullName: order.rider.user.fullName,
             phone: order.rider.user.phone,
             availabilityStatus: order.rider.availabilityStatus,
-            // Live location for the customer's order-tracking map (null until
-            // the rider's device reports a position).
+            // Operational location remains available to authorised staff roles.
             latitude: order.rider.currentLatitude,
             longitude: order.rider.currentLongitude,
             lastLocationUpdate: order.rider.lastLocationUpdate,

@@ -1,9 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyPayment } from '@/lib/paystack';
 import { confirmOrderPayment } from '@/lib/payments';
+import { getCustomerOrderStatus } from '@/lib/customer-order-status';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
+
+function customerPaymentOrder(
+  order: {
+    id: string;
+    serviceType: string;
+    status: string;
+    paymentStatus: string;
+    totalAmount: number;
+  } | null
+) {
+  if (!order) return null;
+  return {
+    id: order.id,
+    serviceType: order.serviceType,
+    status: getCustomerOrderStatus(order.status, order.serviceType),
+    paymentStatus: order.paymentStatus,
+    totalAmount: order.totalAmount,
+  };
+}
 
 export async function POST(
   request: NextRequest,
@@ -61,7 +81,7 @@ export async function POST(
       return NextResponse.json(
         {
           message: 'Payment already verified',
-          order: existingOrder,
+          order: userRole === 'CUSTOMER' ? customerPaymentOrder(existingOrder) : existingOrder,
         },
         { status: 200 }
       );
@@ -89,7 +109,7 @@ export async function POST(
     return NextResponse.json(
       {
         message: 'Payment verified successfully',
-        order: result.order,
+        order: userRole === 'CUSTOMER' ? customerPaymentOrder(result.order) : result.order,
       },
       { status: 200 }
     );

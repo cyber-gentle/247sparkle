@@ -6,16 +6,22 @@ import { getCustomerOrderStatus } from '@/lib/customer-order-status';
 export default function CustomerOrderProgress({
   status,
   serviceType,
+  progressStage,
 }: {
   status: string;
   serviceType: string;
+  progressStage?: 'ORDER_PLACED' | 'IN_PROGRESS' | null;
 }) {
   const category = getCustomerOrderStatus(status, serviceType);
   if (category !== 'IN_PROGRESS') {
     return <CustomerOrderStatusBadge status={status} serviceType={serviceType} />;
   }
 
-  const current = ['PENDING', 'PAID_UNASSIGNED'].includes(status.toUpperCase()) ? 0 : 1;
+  const current =
+    progressStage === 'ORDER_PLACED' ||
+    (!progressStage && ['PENDING', 'PAID_UNASSIGNED'].includes(status.toUpperCase()))
+      ? 0
+      : 1;
   const stages = [
     { label: 'Order placed', icon: ClipboardCheck },
     {

@@ -22,6 +22,7 @@ interface OrderDetails {
   id: string;
   serviceType: string;
   status: string;
+  progressStage?: 'ORDER_PLACED' | 'IN_PROGRESS' | null;
   paymentStatus: string;
   paystackReference?: string | null;
   totalAmount: number;
@@ -341,7 +342,11 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
         <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 mb-4 sm:mb-6 shadow-sm">
           <h3 className="text-lg font-bold text-[#1A0A5E]">Order status</h3>
           <div className="mt-4">
-            <CustomerOrderProgress status={order.status} serviceType={order.serviceType} />
+            <CustomerOrderProgress
+              status={order.status}
+              serviceType={order.serviceType}
+              progressStage={order.progressStage}
+            />
           </div>
         </div>
 

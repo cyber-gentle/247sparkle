@@ -15,6 +15,17 @@ describe('customer order progress', () => {
     expect(markup).toContain('aria-current="step"');
     expect(markup).not.toContain('Rider assigned');
   });
+  it('uses the safe progress stage returned by the customer API', () => {
+    const markup = renderToStaticMarkup(
+      <CustomerOrderProgress
+        status="IN_PROGRESS"
+        progressStage="ORDER_PLACED"
+        serviceType="LAUNDRY"
+      />
+    );
+    expect(markup).toMatch(/aria-current="step"[^>]*>[\s\S]*?Order placed/);
+    expect(markup).not.toContain('PAID_UNASSIGNED');
+  });
   it('marks order placed as current for a pending order', () => {
     const markup = renderToStaticMarkup(
       <CustomerOrderProgress status="PENDING" serviceType="LAUNDRY" />

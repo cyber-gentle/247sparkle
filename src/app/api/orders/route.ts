@@ -7,6 +7,7 @@ import { koboToNaira, nairaToKobo } from '@/lib/money';
 import { initializePayment } from '@/lib/paystack';
 import { randomUUID } from 'node:crypto';
 import { paymentCallbackUrl } from '@/lib/payment-callback';
+import { getCustomerOrderStatus } from '@/lib/customer-order-status';
 
 const createOrderSchema = z.object({
   serviceType: z.enum(['LAUNDRY', 'HOME_CLEANING', 'OFFICE_CLEANING', 'FUMIGATION']),
@@ -262,27 +263,60 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
     }
 
+    // An explicit allowlist prevents assignment, coordinates and payment internals
+    // from leaking through the customer-facing list response.
     const orders = await prisma.order.findMany({
       where: { customerId: customer.id },
-      include: {
-        items: true,
-        rider: {
+      select: {
+        id: true,
+        serviceType: true,
+        status: true,
+        paymentStatus: true,
+        totalAmount: true,
+        createdAt: true,
+        pickupAddress: true,
+        deliveryAddress: true,
+        scheduledDate: true,
+        scheduledTime: true,
+        items: {
           select: {
-            user: {
-              select: {
-                fullName: true,
-                phone: true,
-              },
-            },
-            currentLatitude: true,
-            currentLongitude: true,
+            id: true,
+            itemName: true,
+            quantity: true,
+            unitPrice: true,
+            subtotal: true,
+            isWhiteGroup: true,
           },
         },
       },
       orderBy: { createdAt: 'desc' },
     });
 
-    return NextResponse.json({ orders }, { status: 200 });
+    return NextResponse.json(
+      {
+        orders: orders.map((order) => ({
+          id: order.id,
+          serviceType: order.serviceType,
+          status: getCustomerOrderStatus(order.status, order.serviceType),
+          paymentStatus: order.paymentStatus,
+          totalAmount: order.totalAmount,
+          createdAt: order.createdAt,
+          pickupAddress: order.pickupAddress,
+          deliveryAddress: order.deliveryAddress,
+          scheduledDate: order.scheduledDate,
+          scheduledTime: order.scheduledTime,
+          items: order.items.map((item) => ({
+            id: item.id,
+            itemName: item.itemName,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            subtotal: item.subtotal,
+            isWhiteGroup: item.isWhiteGroup,
+          })),
+        })),
+      },
+      { status: 200 }
+    );
   } catch (error: any) {
     console.error('Get orders error:', error);
     return NextResponse.json({ error: 'Failed to fetch orders' }, { status: 500 });
