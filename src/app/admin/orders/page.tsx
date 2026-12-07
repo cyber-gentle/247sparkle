@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Loader, Search, UserPlus, ArrowRightCircle, Store, Banknote } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
+import { partnerPayoutDueKobo as partnerPayoutDue } from '@/lib/partner-payout-status';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import LiveBadge from '@/components/ui/LiveBadge';
 
@@ -19,6 +20,12 @@ type Order = {
   rider?: { user: { fullName: string } } | null;
   partner?: { id: string; businessName: string } | null;
   partnerId?: string | null;
+  commissions?: {
+    partnerId: string | null;
+    amountKobo: number;
+    status: string;
+    paidAt: string | null;
+  }[];
   items: { id: string }[];
 };
 
@@ -140,7 +147,13 @@ export default function AdminOrdersPage() {
   }
 
   async function payPartner(orderId: string) {
-    if (!window.confirm('Pay this partner for this order by Paystack transfer now?')) return;
+    if (
+      !window.confirm(
+        'Pay this partner for this order by Paystack transfer now? This sends real money.'
+      )
+    ) {
+      return;
+    }
     setBusyId(orderId);
     try {
       const res = await fetch(`/api/admin/partner-payouts/${orderId}`, { method: 'POST' });
@@ -445,6 +458,15 @@ export default function AdminOrdersPage() {
                         ) : NEXT_STATUSES[order.status] &&
                           (order.rider || order.serviceType !== 'LAUNDRY') ? (
                           <div className="flex items-center gap-1.5">
+                            {partnerPayoutDue(order) && (
+                              <button
+                                onClick={() => payPartner(order.id)}
+                                title="Pay this partner now by Paystack transfer"
+                                className="rounded-lg bg-emerald-600 p-1.5 text-white hover:bg-emerald-700"
+                              >
+                                <Banknote size={14} />
+                              </button>
+                            )}
                             {!order.partner &&
                               ['PICKED_UP', 'IN_CLEANING'].includes(order.status) && (
                                 <select
@@ -501,6 +523,14 @@ export default function AdminOrdersPage() {
                               <ArrowRightCircle size={14} />
                             </button>
                           </div>
+                        ) : partnerPayoutDue(order) ? (
+                          <button
+                            onClick={() => payPartner(order.id)}
+                            title="Pay this partner now by Paystack transfer"
+                            className="rounded-lg bg-emerald-600 p-1.5 text-white hover:bg-emerald-700"
+                          >
+                            <Banknote size={14} />
+                          </button>
                         ) : (
                           <span className="text-xs text-slate-400">—</span>
                         )}

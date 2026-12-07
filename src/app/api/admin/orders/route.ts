@@ -35,6 +35,12 @@ export async function GET(request: NextRequest) {
           items: true,
           rider: { select: { user: { select: { fullName: true } } } },
           partner: { select: { id: true, businessName: true } },
+          // The partner earning for this order: PENDING means unpaid, PAID means
+          // a Paystack transfer has settled it. Drives the admin Pay button.
+          commissions: {
+            where: { partnerId: { not: null } },
+            select: { partnerId: true, amountKobo: true, status: true, paidAt: true },
+          },
           certificate: true,
         },
         orderBy: { createdAt: 'desc' },
