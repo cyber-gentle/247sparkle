@@ -30,6 +30,9 @@ export default function CustomerTopbar({ sidebarCollapsed, customerName }: Custo
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-2 lg:hidden">
           <AppLogo size={30} />
+          <span className="text-base font-extrabold tracking-tight text-[#1A0A5E]">
+            247<span className="text-[#CC0000]">Sparkle</span>
+          </span>
         </div>
         <div className="relative hidden lg:block">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
