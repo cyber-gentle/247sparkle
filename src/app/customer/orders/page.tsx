@@ -140,7 +140,7 @@ export default function CustomerOrdersPage() {
               <ArrowLeft size={20} />
             </Link>
             <AppLogo size={32} src="/images/logo.jpeg" />
-            <h1 className="text-xl font-bold text-[#1A0A5E]">My Orders</h1>
+            <h1 className="text-xl font-bold text-[#1A0A5E]">Orders</h1>
           </div>
           <Link
             href="/customer/new-order"
