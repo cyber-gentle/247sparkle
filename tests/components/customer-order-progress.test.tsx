@@ -10,9 +10,18 @@ describe('customer order progress', () => {
     );
     expect(markup).toContain('In progress');
     expect(markup).toContain('Delivered');
-    expect(markup).toContain('Next');
+    expect(markup).toContain('Order placed');
+    expect(markup).toContain('Upcoming');
     expect(markup).toContain('aria-current="step"');
     expect(markup).not.toContain('Rider assigned');
+  });
+  it('marks order placed as current for a pending order', () => {
+    const markup = renderToStaticMarkup(
+      <CustomerOrderProgress status="PENDING" serviceType="LAUNDRY" />
+    );
+    expect(markup).toContain('aria-current="step"');
+    expect(markup).toContain('Order placed');
+    expect(markup).toContain('Upcoming');
   });
   it('shows only delivered for completed laundry', () => {
     const markup = renderToStaticMarkup(
@@ -20,7 +29,7 @@ describe('customer order progress', () => {
     );
     expect(markup).toContain('Delivered');
     expect(markup).not.toContain('In progress');
-    expect(markup).not.toContain('Next');
+    expect(markup).not.toContain('Upcoming');
   });
   it('uses completed rather than delivered for fumigation', () => {
     const markup = renderToStaticMarkup(
@@ -34,6 +43,6 @@ describe('customer order progress', () => {
       <CustomerOrderProgress status="CANCELLED" serviceType="LAUNDRY" />
     );
     expect(markup).toContain('Cancelled');
-    expect(markup).not.toContain('Next');
+    expect(markup).not.toContain('Upcoming');
   });
 });
