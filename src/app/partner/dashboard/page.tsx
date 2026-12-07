@@ -310,12 +310,86 @@ export default function PartnerDashboardPage() {
           </div>
         )}
         {view === 'earnings' && (
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="font-bold text-[#1A0A5E]">Earnings</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Earnings and payout details are coming soon.
-            </p>
-          </section>
+          <div className="space-y-4">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="text-lg font-bold text-[#1A0A5E]">Payment records not set up yet</h3>
+              <p className="mt-2 text-sm text-slate-600">
+                Completed orders and partner payments aren&apos;t being recorded in Sparkle yet, so
+                earnings totals are unavailable. They&apos;ll appear here once records are
+                available.
+              </p>
+              <p className="mt-3 text-xs text-slate-500">
+                If you believe you&apos;re owed payment, contact Sparkle support.
+              </p>
+            </section>
+
+            <section
+              aria-label="Sample earnings overview"
+              className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-bold text-slate-700">Preview of how it will look</h3>
+                <span className="rounded-full bg-[#F5C200] px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#1A0A5E]">
+                  Sample
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">Illustration only. Not your earnings.</p>
+
+              <div className="mt-4 rounded-2xl bg-[#1A0A5E] p-5 text-white">
+                <p className="text-xs font-semibold text-indigo-100">Total earned</p>
+                <p className="mt-1 text-3xl font-extrabold tracking-tight">₦7,000</p>
+                <p className="mt-1 text-xs text-indigo-200">From completed orders</p>
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                    <span className="h-2 w-2 rounded-full bg-green-600" aria-hidden="true" />
+                    Paid
+                  </p>
+                  <p className="mt-1.5 text-xl font-extrabold text-[#1A0A5E]">₦4,000</p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="flex items-center gap-1.5 text-xs font-bold text-slate-600">
+                    <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+                    Awaiting payment
+                  </p>
+                  <p className="mt-1.5 text-xl font-extrabold text-[#1A0A5E]">₦3,000</p>
+                </div>
+              </div>
+
+              <div className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <p className="border-b border-slate-100 px-4 py-3 text-xs font-bold text-slate-700">
+                  Completed orders
+                </p>
+                {[
+                  { id: '#345678', date: 'Completed 5 Dec 2026', amount: '₦3,000', paid: false },
+                  { id: '#456789', date: 'Completed 25 Nov 2026', amount: '₦4,000', paid: true },
+                ].map((row) => (
+                  <div
+                    key={row.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 first:border-t-0"
+                  >
+                    <div>
+                      <p className="text-sm font-bold text-[#1A0A5E]">{row.id}</p>
+                      <p className="text-xs text-slate-500">{row.date}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-bold text-slate-800">{row.amount}</p>
+                      <span
+                        className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          row.paid ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                        }`}
+                      >
+                        {row.paid ? 'Paid' : 'Awaiting payment'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-center text-[11px] text-slate-400">Sample figures only</p>
+            </section>
+          </div>
         )}
         {view === 'orders' && (
           <div
