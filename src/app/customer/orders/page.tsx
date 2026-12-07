@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Package, Calendar, MapPin, Search, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
+import OrderFilter from './OrderFilter';
 
 interface Order {
   id: string;
@@ -178,36 +179,35 @@ export default function CustomerOrdersPage() {
               />
             </div>
 
-            {/* Status Filter */}
-            <select
-              aria-label="Filter by status"
+            <OrderFilter
+              label="Filter by status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="min-w-0 w-full px-3 py-2.5 border border-gray-300 bg-white rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="PENDING">Pending</option>
-              <option value="RIDER_ASSIGNED">Rider Assigned</option>
-              <option value="PICKED_UP">Picked Up</option>
-              <option value="IN_CLEANING">In Cleaning</option>
-              <option value="OUT_FOR_DELIVERY">Out for Delivery</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="CANCELLED">Cancelled</option>
-            </select>
-
-            {/* Service Filter */}
-            <select
-              aria-label="Filter by service"
+              onChange={setStatusFilter}
+              options={[
+                { value: 'ALL', label: 'All statuses' },
+                { value: 'PENDING', label: 'Pending' },
+                { value: 'PAID_UNASSIGNED', label: 'Awaiting assignment' },
+                { value: 'RIDER_ASSIGNED', label: 'Rider assigned' },
+                { value: 'PICKED_UP', label: 'Picked up' },
+                { value: 'IN_CLEANING', label: 'In cleaning' },
+                { value: 'OUT_FOR_DELIVERY', label: 'Out for delivery' },
+                { value: 'COMPLETED', label: 'Completed' },
+                { value: 'CANCELLED', label: 'Cancelled' },
+              ]}
+            />
+            <OrderFilter
+              label="Filter by service"
               value={serviceFilter}
-              onChange={(e) => setServiceFilter(e.target.value)}
-              className="min-w-0 w-full px-3 py-2.5 border border-gray-300 bg-white rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:border-transparent"
-            >
-              <option value="ALL">All Services</option>
-              <option value="LAUNDRY">Laundry</option>
-              <option value="HOME_CLEANING">Home Cleaning</option>
-              <option value="OFFICE_CLEANING">Office Cleaning</option>
-              <option value="FUMIGATION">Fumigation</option>
-            </select>
+              onChange={setServiceFilter}
+              align="right"
+              options={[
+                { value: 'ALL', label: 'All services' },
+                { value: 'LAUNDRY', label: 'Laundry' },
+                { value: 'HOME_CLEANING', label: 'Home cleaning' },
+                { value: 'OFFICE_CLEANING', label: 'Office cleaning' },
+                { value: 'FUMIGATION', label: 'Fumigation' },
+              ]}
+            />
           </div>
         </div>
 
