@@ -68,42 +68,47 @@ describe('GET /api/orders/[id] (order detail payload)', () => {
     vi.useRealTimers();
   });
 
-  it('exposes the rider live location to the order owner', async () => {
-    db.order.findUnique.mockResolvedValue(orderRecord());
-
-    const response = await getOrderDetails(customerRequest(), routeParams());
-    const data = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(data.order.rider).toMatchObject({
-      id: 'rider-1',
-      fullName: 'Test Rider',
-      latitude: 7.2081,
-      longitude: 8.1558,
-    });
-    expect(data.order.rider.lastLocationUpdate).toBeTruthy();
-  });
-
-  it('omits the map fields gracefully when the rider has no fix yet', async () => {
+  it('returns a simplified status without rider or partner details to the order owner', async () => {
     db.order.findUnique.mockResolvedValue(
       orderRecord({
-        rider: {
-          id: 'rider-1',
-          userId: 'rider-user',
-          availabilityStatus: 'WORKING',
-          currentLatitude: null,
-          currentLongitude: null,
-          lastLocationUpdate: null,
-          user: { fullName: 'Test Rider', phone: '08034567890' },
+        partner: {
+          id: 'partner-1',
+          businessName: 'Test',
+          address: 'address',
+          user: { phone: '0800' },
         },
       })
     );
-
     const response = await getOrderDetails(customerRequest(), routeParams());
     const data = await response.json();
-
     expect(response.status).toBe(200);
-    expect(data.order.rider).toMatchObject({ latitude: null, longitude: null });
+    expect(data.order.status).toBe('IN_PROGRESS');
+    expect(data.order.progressStage).toBe('IN_PROGRESS');
+    expect(data.order).not.toHaveProperty('rider');
+    expect(data.order).not.toHaveProperty('partner');
+    expect(JSON.stringify(data.order)).not.toContain('OUT_FOR_DELIVERY');
+    expect(JSON.stringify(data.order)).not.toContain('7.2081');
+  });
+
+  it('keeps operational status and rider details available to an administrator', async () => {
+    db.order.findUnique.mockResolvedValue(orderRecord());
+    const request = new NextRequest('http://localhost/api/orders/order-1', {
+      headers: { 'x-user-id': 'admin-user', 'x-user-email': 'admin@test', 'x-user-role': 'ADMIN' },
+    });
+    const response = await getOrderDetails(request, routeParams());
+    const data = await response.json();
+    expect(response.status).toBe(200);
+    expect(data.order.status).toBe('OUT_FOR_DELIVERY');
+    expect(data.order.rider.latitude).toBe(7.2081);
+  });
+
+  it('shows a safe order-placed stage for a pending order', async () => {
+    db.order.findUnique.mockResolvedValue(orderRecord({ status: 'PAID_UNASSIGNED' }));
+    const response = await getOrderDetails(customerRequest(), routeParams());
+    const data = await response.json();
+    expect(data.order.status).toBe('IN_PROGRESS');
+    expect(data.order.progressStage).toBe('ORDER_PLACED');
+    expect(JSON.stringify(data.order)).not.toContain('PAID_UNASSIGNED');
   });
 
   it('forbids a customer from reading another customer order', async () => {
@@ -152,6 +157,7 @@ describe('GET /api/orders/[id] (order detail payload)', () => {
 
     expect(response.status).toBe(200);
     expect(data.order.totalAmount).toBeUndefined();
+    expect(data.order.status).toBe('OUT_FOR_DELIVERY');
     expect(data.order.taskFee).toBe(200);
     expect(data.order.items[0]).toEqual({
       id: 'item-1',

@@ -32,3 +32,12 @@ export const CUSTOMER_ORDER_STATUS_LABELS: Record<CustomerOrderStatus, string> =
   CANCELLED: 'Cancelled',
   UNKNOWN: 'Status unavailable',
 };
+
+/** Safe progress stage for the customer-facing illustration. */
+export function getCustomerProgressStage(status: string): 'ORDER_PLACED' | 'IN_PROGRESS' | null {
+  const normalized = status.toUpperCase();
+  if (getCustomerOrderStatus(normalized) !== 'IN_PROGRESS') return null;
+  return normalized === 'PENDING' || normalized === 'PAID_UNASSIGNED'
+    ? 'ORDER_PLACED'
+    : 'IN_PROGRESS';
+}

@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import CustomerSidebar from './components/CustomerSidebar';
 import CustomerTopbar from './components/CustomerTopbar';
 import { CustomerMobileNav } from '@/components/portal/CustomerMobileNav';
+import { getCustomerOrderStatus } from '@/lib/customer-order-status';
 import CustomerKPICards from './components/CustomerKPICards';
 import CustomerWelcomeBanner from './components/CustomerWelcomeBanner';
 import RecentOrdersTable from './components/RecentOrdersTable';
@@ -60,18 +61,12 @@ export default function CustomerDashboardPage() {
 
   const totalOrders = orders.length;
 
-  const activeOrders = orders.filter((o) =>
-    [
-      'PENDING',
-      'PAID_UNASSIGNED',
-      'RIDER_ASSIGNED',
-      'PICKED_UP',
-      'IN_CLEANING',
-      'OUT_FOR_DELIVERY',
-    ].includes(o.status)
+  const activeOrders = orders.filter(
+    (o) => getCustomerOrderStatus(o.status, o.serviceType) === 'IN_PROGRESS'
   );
-
-  const completedOrders = orders.filter((o) => o.status === 'COMPLETED');
+  const completedOrders = orders.filter((o) =>
+    ['DELIVERED', 'COMPLETED'].includes(getCustomerOrderStatus(o.status, o.serviceType))
+  );
 
   const firstName = customer?.fullName ? customer.fullName.split(' ')[0] : 'there';
 
