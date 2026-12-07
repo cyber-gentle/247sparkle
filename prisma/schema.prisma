@@ -208,6 +208,10 @@ model Order {
   partnerRejectedAt DateTime?
   partnerRejectReason String?
 
+  // Shops this order has already passed through, so the re-route sweep never
+  // offers it back to a partner that already declined or let it lapse.
+  declinedPartnerIds String[] @default([])
+
   // Partner response deadline; lapsing re-routes the order to another partner.
   partnerResponseDueAt DateTime?
 

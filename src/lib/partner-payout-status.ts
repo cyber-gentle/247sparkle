@@ -1,0 +1,30 @@
+/**
+ * When an admin should be offered a "Pay partner" action for a single order.
+ *
+ * The ledger row (a partner `Commission`) is the only proof of what is owed:
+ * it is created at completion with status PENDING and flips to PAID only when
+ * a Paystack transfer actually succeeded. So the button appears only while the
+ * order is COMPLETED and the earning is still PENDING — never for an order
+ * that was never completed, and never again once money has moved.
+ */
+export interface PartnerEarningShape {
+  partnerId?: string | null;
+  amountKobo: number;
+  status: string;
+  paidAt?: string | null;
+}
+
+export interface PayableOrderShape {
+  status: string;
+  commissions?: PartnerEarningShape[] | null;
+}
+
+/** The amount still owed to the partner in kobo, or null when nothing is due. */
+export function partnerPayoutDueKobo(order: PayableOrderShape): number | null {
+  if (order.status !== 'COMPLETED') return null;
+
+  const earning = (order.commissions ?? []).find(
+    (row) => row.status === 'PENDING' && row.amountKobo > 0 && !row.paidAt
+  );
+  return earning ? earning.amountKobo : null;
+}

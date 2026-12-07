@@ -11,6 +11,9 @@ import {
 import { partnerPayoutFromOrder } from '@/lib/commission-rates';
 import { RIDER_COMMISSION_KOBO } from '@/lib/commission-rates';
 import { PARTNER_RESPONSE_WINDOW_MS } from '@/lib/order-state';
+import { logger } from '@/lib/logger';
+import { findNextPartner, offerOrderToPartner } from '@/lib/partner-routing';
+import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
 
 type DatabaseTransaction = Prisma.TransactionClient;
 
@@ -261,7 +264,12 @@ export async function transitionPaidOrder({
 }) {
   assertOrderTransition(currentStatus, nextStatus);
 
-  return prisma.$transaction(async (tx: DatabaseTransaction) => {
+  // Set inside the transaction, fired after it commits: mail must never be
+  // able to abort a status change, and must never announce a routing that
+  // rolled back.
+  let notifyPartnerOfRouting: string | null = null;
+
+  const transitioned = await prisma.$transaction(async (tx: DatabaseTransaction) => {
     // The rider requirement applies to laundry fulfilment only: on-site
     // services (fumigation, cleaning) are completed by a visiting team and
     // never have a rider. Guard the service-type/status pairing here too, so
@@ -317,21 +325,16 @@ export async function transitionPaidOrder({
     // clothes, so the system immediately routes them to an available shop
     // instead of waiting for an admin.
     if (nextStatus === 'PICKED_UP') {
-      const partner = await findAvailablePartner(tx);
+      const partner = await findNextPartner({ db: tx });
       if (partner) {
-        const routed = await tx.order.updateMany({
-          where: { id: orderId, partnerId: null },
-          data: {
-            partnerId: partner.id,
-            // The partner has until the end of the day to accept; a lapse
-            // sends the order to the next available shop.
-            partnerResponseDueAt: new Date(Date.now() + PARTNER_RESPONSE_WINDOW_MS),
-            partnerAcceptedAt: null,
-            partnerRejectedAt: null,
-            partnerRejectReason: null,
-          },
+        // Routing rules (fresh deadline, cleared answer, exclusion list) live
+        // in one place so decline and the expiry sweep behave identically.
+        const routed = await offerOrderToPartner({
+          orderId,
+          partnerId: partner.id,
+          db: tx,
         });
-        if (routed.count === 1) {
+        if (routed) {
           await tx.auditLog.create({
             data: {
               action: 'PARTNER_AUTO_ASSIGNED',
@@ -344,6 +347,9 @@ export async function transitionPaidOrder({
               }),
             },
           });
+          // Tell the shop, otherwise a routed order can sit unseen until the
+          // response window lapses.
+          notifyPartnerOfRouting = partner.id;
         }
       }
     }
@@ -433,4 +439,16 @@ export async function transitionPaidOrder({
 
     return tx.order.findUnique({ where: { id: orderId } });
   });
+
+  if (notifyPartnerOfRouting) {
+    // Best effort. A failed email must not fail the pickup that triggered it.
+    void sendPartnerNewOrderNotice(orderId).catch((error) =>
+      logger.warn('partner_notice_failed', {
+        orderId,
+        error: error instanceof Error ? error.message : 'unknown',
+      })
+    );
+  }
+
+  return transitioned;
 }

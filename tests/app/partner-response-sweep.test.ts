@@ -1,0 +1,79 @@
+import { NextRequest } from 'next/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const expiry = vi.hoisted(() => ({ expirePartnerResponses: vi.fn() }));
+
+vi.mock('@/lib/partner-response-expiry', () => expiry);
+
+import { POST } from '@/app/api/cron/partner-responses/route';
+
+function request(headers: Record<string, string> = {}) {
+  return new NextRequest('http://localhost/api/cron/partner-responses', {
+    method: 'POST',
+    headers,
+  });
+}
+
+const ORIGINAL_ENV = process.env.CRON_SECRET;
+
+describe('POST /api/cron/partner-responses', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.CRON_SECRET = 'sweep-secret';
+    expiry.expirePartnerResponses.mockResolvedValue({
+      examined: 3,
+      rerouted: 2,
+      unassigned: 1,
+      skipped: 0,
+    });
+  });
+
+  afterEach(() => {
+    if (ORIGINAL_ENV === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = ORIGINAL_ENV;
+  });
+
+  it('runs for a caller holding the cron secret', async () => {
+    const response = await POST(request({ 'x-cron-secret': 'sweep-secret' }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ examined: 3, rerouted: 2, unassigned: 1 });
+  });
+
+  it('runs for an admin session', async () => {
+    const response = await POST(request({ 'x-user-role': 'ADMIN' }));
+
+    expect(response.status).toBe(200);
+    expect(expiry.expirePartnerResponses).toHaveBeenCalled();
+  });
+
+  it('refuses the wrong secret', async () => {
+    const response = await POST(request({ 'x-cron-secret': 'guess' }));
+
+    expect(response.status).toBe(401);
+    expect(expiry.expirePartnerResponses).not.toHaveBeenCalled();
+  });
+
+  it('refuses when no secret is configured at all', async () => {
+    delete process.env.CRON_SECRET;
+
+    const response = await POST(request({ 'x-cron-secret': '' }));
+
+    expect(response.status).toBe(401);
+    expect(expiry.expirePartnerResponses).not.toHaveBeenCalled();
+  });
+
+  it('refuses a non-admin caller with no secret', async () => {
+    const response = await POST(request({ 'x-user-role': 'PARTNER' }));
+
+    expect(response.status).toBe(401);
+  });
+
+  it('reports a failure instead of a false success', async () => {
+    expiry.expirePartnerResponses.mockRejectedValue(new Error('db down'));
+
+    const response = await POST(request({ 'x-cron-secret': 'sweep-secret' }));
+
+    expect(response.status).toBe(500);
+  });
+});
