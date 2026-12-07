@@ -5,7 +5,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import AppLogo from '@/components/ui/AppLogo';
 import {
   LayoutDashboard,
-  PlusCircle,
   Package,
   FileText,
   User,
@@ -22,13 +21,6 @@ const NAV_ITEMS = [
     label: 'Dashboard',
     icon: LayoutDashboard,
     href: '/customer/dashboard',
-    badge: null,
-  },
-  {
-    id: 'nav-new-order',
-    label: 'New Order',
-    icon: PlusCircle,
-    href: '/customer/new-order',
     badge: null,
   },
   { id: 'nav-orders', label: 'My Orders', icon: Package, href: '/customer/orders', badge: null },

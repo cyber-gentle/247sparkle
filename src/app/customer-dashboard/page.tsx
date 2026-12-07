@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Toaster } from 'sonner';
 import CustomerSidebar from './components/CustomerSidebar';
 import CustomerTopbar from './components/CustomerTopbar';
+import NewOrderButton from '@/components/portal/NewOrderButton';
 import CustomerKPICards from './components/CustomerKPICards';
 import ActiveOrderTracker from './components/ActiveOrderTracker';
 import RecentOrdersTable from './components/RecentOrdersTable';
@@ -84,7 +85,8 @@ export default function CustomerDashboardPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      <Toaster position="bottom-right" richColors />
+      <Toaster position="top-center" richColors />
+      <NewOrderButton />
 
       {/* Sidebar */}
       <CustomerSidebar
@@ -124,7 +126,7 @@ export default function CustomerDashboardPage() {
         </div>
 
         {/* Page Content */}
-        <main className="flex-1 min-w-0 pt-24 pb-6 px-4 sm:px-6 xl:px-8 2xl:px-10 max-w-screen-2xl w-full mx-auto">
+        <main className="flex-1 min-w-0 pt-24 pb-24 px-4 sm:px-6 xl:px-8 2xl:px-10 max-w-screen-2xl w-full mx-auto">
           {/* Greeting */}
           <div className="mb-6 flex items-start justify-between flex-wrap gap-4 pt-1">
             <div>

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Toaster } from 'sonner';
 import PortalShell from '@/components/portal/PortalShell';
 import CustomerSidebar from '@/app/customer-dashboard/components/CustomerSidebar';
+import NewOrderButton from '@/components/portal/NewOrderButton';
 
 /** Routes that render without this shell. The dashboard has its own chrome. */
 const BARE_ROUTES = ['/customer/login', '/customer/signup', '/customer/dashboard'];
@@ -35,8 +36,9 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         />
       )}
     >
-      <Toaster position="bottom-right" richColors />
-      {children}
+      <Toaster position="top-center" richColors />
+      <div className={pathname.startsWith('/customer/new-order') ? '' : 'pb-24'}>{children}</div>
+      <NewOrderButton />
     </PortalShell>
   );
 }
