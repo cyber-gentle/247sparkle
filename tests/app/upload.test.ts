@@ -5,12 +5,17 @@ const rateLimitLib = vi.hoisted(() => ({
   rateLimitRequest: vi.fn().mockResolvedValue(null),
   RATE_LIMIT_POLICIES: {
     mutation: {},
+    upload: {},
   },
 }));
 
 vi.mock('@/lib/api-rate-limit', () => ({
   rateLimitRequest: rateLimitLib.rateLimitRequest,
   RATE_LIMIT_POLICIES: rateLimitLib.RATE_LIMIT_POLICIES,
+}));
+
+vi.mock('@/lib/private-identity', () => ({
+  uploadPrivateIdentity: vi.fn().mockResolvedValue('signed-private-receipt'),
 }));
 
 import { POST } from '@/app/api/upload/route';
@@ -127,7 +132,7 @@ describe('POST /api/upload', () => {
     expect(res.status).toBe(200);
   });
 
-  it('accepts upload to 247sparkle/partners/nin folder for partner NIN document', async () => {
+  it('returns a private upload receipt for NIN documents', async () => {
     const formData = new FormData();
     const file = new File([JPEG_BYTES], 'nin-card.jpg', { type: 'image/jpeg' });
     formData.append('file', file);
@@ -136,11 +141,11 @@ describe('POST /api/upload', () => {
     const res = await POST(uploadRequest(formData));
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data.success).toBe(true);
-    expect(typeof data.url).toBe('string');
+    expect(data.private).toBe(true);
+    expect(data.url).toBe('signed-private-receipt');
   });
 
-  it('gracefully falls back to data URI in production when Cloudinary is not configured', async () => {
+  it('fails closed in production when Cloudinary is not configured', async () => {
     const originalEnv = process.env.NODE_ENV;
     try {
       (process.env as any).NODE_ENV = 'production';
@@ -150,11 +155,9 @@ describe('POST /api/upload', () => {
       formData.append('folder', '247sparkle/partners');
 
       const res = await POST(uploadRequest(formData));
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(500);
       const data = await res.json();
-      expect(data.success).toBe(true);
-      expect(data.simulated).toBe(true);
-      expect(data.url).toMatch(/^data:image\/jpeg;base64,/);
+      expect(data.error).toMatch(/storage is not configured/i);
     } finally {
       (process.env as any).NODE_ENV = originalEnv;
     }

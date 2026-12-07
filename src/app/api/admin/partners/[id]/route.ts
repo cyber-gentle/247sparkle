@@ -30,8 +30,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
 
+    const { ninPhotoUrl, ...safePartner } = partner;
     return NextResponse.json(
-      { message: `Partner ${action.toLowerCase()}d successfully`, partner },
+      { message: `Partner ${action.toLowerCase()}d successfully`, partner: safePartner },
       { status: 200 }
     );
   } catch (error: any) {

@@ -26,6 +26,7 @@ export const RATE_LIMIT_POLICIES = {
   // Public quotation requests (contact form) — matches the contact-message
   // policy's intent; separate bucket so one form can't exhaust the other.
   quotationSubmission: { limit: 5, windowMs: 60_000 },
+  upload: { limit: 5, windowMs: 60_000 },
   mutation: { limit: 60, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitPolicy>;
 

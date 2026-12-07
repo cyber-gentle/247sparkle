@@ -50,6 +50,9 @@ export async function uploadImageBuffer(
   const cld = getCloudinary();
 
   if (!cld) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Image storage is not configured');
+    }
     // Fallback: encode as a data URI when Cloudinary is not configured.
     // This allows partner/rider signups and document uploads to proceed gracefully
     // even before CLOUDINARY_* environment variables have been provisioned.

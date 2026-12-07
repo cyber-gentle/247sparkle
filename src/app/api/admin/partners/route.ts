@@ -33,7 +33,14 @@ export async function GET(request: NextRequest) {
       prisma.partner.count({ where }),
     ]);
 
-    return NextResponse.json({ partners, total, page, pageSize: PAGE_SIZE }, { status: 200 });
+    const safePartners = partners.map(({ ninPhotoUrl, ...partner }) => ({
+      ...partner,
+      hasPrivateIdentity: Boolean(ninPhotoUrl?.startsWith('private-identity:')),
+    }));
+    return NextResponse.json(
+      { partners: safePartners, total, page, pageSize: PAGE_SIZE },
+      { status: 200 }
+    );
   } catch (error: any) {
     console.error('Get partners error:', error);
     return NextResponse.json({ error: 'Failed to fetch partners' }, { status: 500 });

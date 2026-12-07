@@ -65,6 +65,7 @@ const publicApiRoutes = [
   '/api/auth', // login/signup flows must be reachable without a session (rate-limited above)
   '/api/banks', // public Nigerian bank list and account resolution for signup/profile
   '/api/contact', // public contact message submission
+  '/api/upload', // signup photos; the handler restricts folders, size and rate
   '/api/quotations', // POST (contact form) is public; GET is admin-gated in the handler
   '/api/certificates/verify', // public certificate lookup (no login required)
   '/api/pricing', // public price list for the booking flow
