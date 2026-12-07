@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import AppLogo from '@/components/ui/AppLogo';
 import { Bell, Search, Menu, X, User } from 'lucide-react';
 
 interface CustomerTopbarProps {
@@ -40,7 +41,11 @@ export default function CustomerTopbar({
         >
           {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
-        <div className="relative hidden sm:block">
+        <div className="flex items-center gap-2 lg:hidden">
+          <AppLogo size={30} />
+          <span className="text-xs font-bold text-[#1A0A5E]">Customer Portal</span>
+        </div>
+        <div className="relative hidden lg:block">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
