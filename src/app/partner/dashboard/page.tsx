@@ -3,20 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Clock,
-  ShieldAlert,
-  User,
-  ArrowRight,
-  Power,
-  Loader,
-  LogOut,
-  Package,
-  CheckCheck,
-} from 'lucide-react';
+import { Clock, ShieldAlert, User, Power, Loader, LogOut, Package, CheckCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';
+import PartnerNavigation, { type PartnerView } from '../PartnerNavigation';
 
 interface PartnerProfile {
   id: string;
@@ -54,9 +45,21 @@ export default function PartnerDashboardPage() {
   const [isTogglingWorkload, setIsTogglingWorkload] = useState(false);
   const [activeOrders, setActiveOrders] = useState<PartnerOrder[]>([]);
   const [orderHistory, setOrderHistory] = useState<PartnerOrder[]>([]);
-  const [revenueThisMonth, setRevenueThisMonth] = useState(0);
+  const [view, setView] = useState<PartnerView>('home');
+  const [orderView, setOrderView] = useState<'incoming' | 'history'>('incoming');
+  const [ordersError, setOrdersError] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [busyOrderId, setBusyOrderId] = useState('');
+
+  useEffect(() => {
+    const syncView = () => {
+      const hash = window.location.hash.slice(1);
+      setView(hash === 'orders' || hash === 'earnings' ? hash : 'home');
+    };
+    syncView();
+    window.addEventListener('hashchange', syncView);
+    return () => window.removeEventListener('hashchange', syncView);
+  }, []);
 
   useEffect(() => {
     fetchProfile();
@@ -98,8 +101,9 @@ export default function PartnerDashboardPage() {
       const data = await response.json();
       setActiveOrders(data.activeOrders ?? []);
       setOrderHistory(data.orderHistory ?? []);
-      setRevenueThisMonth(data.revenueThisMonth ?? 0);
+      setOrdersError(false);
     } catch {
+      setOrdersError(true);
       toast.error('Failed to load incoming orders');
     } finally {
       setOrdersLoading(false);
@@ -206,14 +210,24 @@ export default function PartnerDashboardPage() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-5xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+      <PartnerNavigation
+        active={view}
+        onNavigate={(next) => {
+          if (next !== 'profile') setView(next);
+        }}
+      />
+      <div className="mx-auto max-w-5xl space-y-4 px-4 pt-6 pb-24 sm:space-y-6 sm:px-6 sm:py-8">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#8b779f]">
               Your workspace
             </p>
             <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#1A0A5E] sm:text-3xl">
-              Partner dashboard
+              {view === 'orders'
+                ? 'Orders'
+                : view === 'earnings'
+                  ? 'Earnings'
+                  : 'Partner dashboard'}
             </h2>
             <p className="mt-1 text-sm text-slate-500">Manage your business and incoming orders.</p>
           </div>
@@ -255,210 +269,269 @@ export default function PartnerDashboardPage() {
         )}
 
         {/* Workload toggle */}
-        <div
-          className={`bg-white rounded-2xl border p-4 sm:p-6 shadow-sm ${!isApproved ? 'opacity-60 border-gray-100' : 'border-gray-200'}`}
-        >
-          <div className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
+        {view === 'home' && (
+          <div
+            className={`bg-white rounded-2xl border p-4 sm:p-6 shadow-sm ${!isApproved ? 'opacity-60 border-gray-100' : 'border-gray-200'}`}
+          >
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold text-[#1A0A5E] flex items-center gap-2">
+                  <Power size={20} />
+                  Workload Status
+                </h2>
+                <p className="text-sm text-gray-600 mt-1">
+                  {!isApproved
+                    ? 'Available after account approval'
+                    : partner?.workloadStatus === 'AVAILABLE'
+                      ? 'You are accepting new orders'
+                      : 'You are not accepting new orders'}
+                </p>
+              </div>
+              <button
+                onClick={toggleWorkload}
+                role="switch"
+                aria-label="Accepting new orders"
+                aria-checked={partner?.workloadStatus === 'AVAILABLE' && isApproved}
+                disabled={isTogglingWorkload || !isApproved}
+                className={`relative inline-flex h-8 w-16 shrink-0 items-center rounded-full transition ${
+                  partner?.workloadStatus === 'AVAILABLE' && isApproved
+                    ? 'bg-green-500'
+                    : 'bg-gray-300'
+                } disabled:cursor-not-allowed`}
+              >
+                <span
+                  className={`inline-block h-6 w-6 transform rounded-full bg-white transition ${
+                    partner?.workloadStatus === 'AVAILABLE' && isApproved
+                      ? 'translate-x-9'
+                      : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {view === 'home' && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+            <h2 className="font-bold text-[#1A0A5E]">Orders at a glance</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {ordersLoading
+                ? 'Loading orders...'
+                : ordersError
+                  ? 'Orders are temporarily unavailable.'
+                  : `${activeOrders.length} incoming order${activeOrders.length === 1 ? '' : 's'}`}
+            </p>
+            <a
+              href="#orders"
+              onClick={() => setView('orders')}
+              className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-[#F5C200] px-4 text-sm font-bold text-[#1A0A5E]"
+            >
+              View orders
+            </a>
+          </div>
+        )}
+        {view === 'earnings' && (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="font-bold text-[#1A0A5E]">Earnings</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Earnings and payout details are coming soon.
+            </p>
+          </section>
+        )}
+        {view === 'orders' && (
+          <div
+            role="group"
+            aria-label="Order sections"
+            className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-slate-100 p-1"
+          >
+            {(['incoming', 'history'] as const).map((section) => (
+              <button
+                key={section}
+                type="button"
+                aria-pressed={orderView === section}
+                onClick={() => setOrderView(section)}
+                className={`min-h-11 rounded-xl px-3 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A0A5E] ${orderView === section ? 'bg-[#1A0A5E] text-white shadow-sm' : 'text-slate-600 hover:bg-white/70'}`}
+              >
+                {section === 'incoming' ? 'Incoming Orders' : 'History'}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Incoming orders */}
+        {view === 'orders' && orderView === 'incoming' && (
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-sm">
+            <div className="p-4 sm:p-6 sm:pb-4 border-b border-gray-100">
               <h2 className="text-lg font-bold text-[#1A0A5E] flex items-center gap-2">
-                <Power size={20} />
-                Workload Status
+                <Package size={20} />
+                Incoming Orders
               </h2>
               <p className="text-sm text-gray-600 mt-1">
                 {!isApproved
-                  ? 'Available after account approval'
-                  : partner?.workloadStatus === 'AVAILABLE'
-                    ? 'You are accepting new orders'
-                    : 'You are not accepting new orders'}
+                  ? 'Available after approval'
+                  : activeOrders.length > 0
+                    ? `${activeOrders.length} active order${activeOrders.length === 1 ? '' : 's'}`
+                    : 'No orders assigned yet'}
               </p>
             </div>
-            <button
-              onClick={toggleWorkload}
-              role="switch"
-              aria-label="Accepting new orders"
-              aria-checked={partner?.workloadStatus === 'AVAILABLE' && isApproved}
-              disabled={isTogglingWorkload || !isApproved}
-              className={`relative inline-flex h-8 w-16 shrink-0 items-center rounded-full transition ${
-                partner?.workloadStatus === 'AVAILABLE' && isApproved
-                  ? 'bg-green-500'
-                  : 'bg-gray-300'
-              } disabled:cursor-not-allowed`}
-            >
-              <span
-                className={`inline-block h-6 w-6 transform rounded-full bg-white transition ${
-                  partner?.workloadStatus === 'AVAILABLE' && isApproved
-                    ? 'translate-x-9'
-                    : 'translate-x-1'
-                }`}
-              />
-            </button>
-          </div>
-        </div>
 
-        {/* Quick actions */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Link
-            href="/partner/profile"
-            className="bg-white rounded-2xl border border-gray-200 p-4 sm:p-6 shadow-sm hover:shadow-md transition flex items-center justify-between group"
-          >
-            <div>
-              <p className="font-bold text-[#1A0A5E]">Business Profile</p>
-              <p className="text-sm text-gray-500 mt-1">
-                {isApproved ? 'Update details & bank info' : 'View your submitted details'}
-              </p>
-            </div>
-            <ArrowRight size={20} className="text-gray-400 group-hover:text-[#1A0A5E] transition" />
-          </Link>
-
-          <div className="bg-[#1A0A5E] rounded-2xl border border-[#1A0A5E] p-4 sm:p-6 shadow-sm">
-            <p className="text-sm font-semibold text-white/75">Estimated share this month</p>
-            <p className="text-2xl font-bold text-white mt-1">
-              ₦{revenueThisMonth.toLocaleString('en-NG', { maximumFractionDigits: 0 })}
-            </p>
-            <p className="text-xs text-white/65 mt-1">
-              Based on paid orders created this month; not a payout record.
-            </p>
-          </div>
-        </div>
-
-        {/* Incoming orders */}
-        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm">
-          <div className="p-4 sm:p-6 sm:pb-4 border-b border-gray-100">
-            <h2 className="text-lg font-bold text-[#1A0A5E] flex items-center gap-2">
-              <Package size={20} />
-              Incoming Orders
-            </h2>
-            <p className="text-sm text-gray-600 mt-1">
-              {!isApproved
-                ? 'Available after approval'
-                : activeOrders.length > 0
-                  ? `${activeOrders.length} active order${activeOrders.length === 1 ? '' : 's'}`
-                  : 'No orders assigned yet'}
-            </p>
-          </div>
-
-          <div className="p-4 sm:p-6">
-            {ordersLoading ? (
-              <div className="flex items-center justify-center py-8 text-gray-400">
-                <Loader className="animate-spin" size={24} />
-              </div>
-            ) : !isApproved ? (
-              <p className="text-sm text-gray-500 text-center py-8">
-                Orders assigned by admins will appear here once your account is approved.
-              </p>
-            ) : activeOrders.length === 0 ? (
-              <p className="text-sm text-gray-500 text-center py-8">
-                No active orders. New pickups routed to your shop will appear here.
-              </p>
-            ) : (
-              <div className="space-y-4">
-                {activeOrders.map((order) => (
-                  <div
-                    key={order.id}
-                    className="border border-slate-200 bg-slate-50/50 rounded-xl p-4 flex flex-col gap-3"
+            <div className="p-4 sm:p-6">
+              {ordersLoading ? (
+                <div className="flex items-center justify-center py-8 text-gray-400">
+                  <Loader className="animate-spin" size={24} />
+                </div>
+              ) : ordersError ? (
+                <div className="py-8 text-center text-sm text-slate-600">
+                  <p>We couldn&apos;t load your orders.</p>
+                  <button
+                    type="button"
+                    className="mt-3 font-bold text-[#1A0A5E] underline"
+                    onClick={() => {
+                      setOrdersLoading(true);
+                      fetchOrders();
+                    }}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <p className="font-semibold text-gray-900">
-                          {order.customer.name} · {order.itemCount} item
-                          {order.itemCount === 1 ? '' : 's'}
-                        </p>
-                        <p className="text-xs text-gray-500 mt-0.5">
-                          {formatOrderNumber(order.id)} ·{' '}
-                          {new Date(order.createdAt).toLocaleString()}
-                        </p>
-                      </div>
-                      <span
-                        className={`text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
-                          ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
-                        }`}
-                      >
-                        {order.status.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
-                      <span>
-                        Customer:{' '}
-                        <a
-                          href={`tel:${order.customer.phone}`}
-                          className="text-[#1A0A5E] font-medium"
+                    Try again
+                  </button>
+                </div>
+              ) : !isApproved ? (
+                <p className="text-sm text-gray-500 text-center py-8">
+                  Orders assigned by admins will appear here once your account is approved.
+                </p>
+              ) : activeOrders.length === 0 ? (
+                <p className="text-sm text-gray-500 text-center py-8">
+                  No active orders. New pickups routed to your shop will appear here.
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {activeOrders.map((order) => (
+                    <div
+                      key={order.id}
+                      className="border border-slate-200 bg-slate-50/50 rounded-xl p-4 flex flex-col gap-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <p className="font-semibold text-gray-900">
+                            {order.customer.name} · {order.itemCount} item
+                            {order.itemCount === 1 ? '' : 's'}
+                          </p>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            {formatOrderNumber(order.id)} ·{' '}
+                            {new Date(order.createdAt).toLocaleString()}
+                          </p>
+                        </div>
+                        <span
+                          className={`text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                            ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
+                          }`}
                         >
-                          {order.customer.phone || '—'}
-                        </a>
-                      </span>
-                      {order.rider && (
+                          {order.status.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
                         <span>
-                          Rider:{' '}
+                          Customer:{' '}
                           <a
-                            href={`tel:${order.rider.phone}`}
+                            href={`tel:${order.customer.phone}`}
                             className="text-[#1A0A5E] font-medium"
                           >
-                            {order.rider.name}
+                            {order.customer.phone || '—'}
                           </a>
                         </span>
-                      )}
-                      <span>
-                        Payout:{' '}
-                        <strong className="text-gray-900">
-                          ₦{(order.partnerPayout ?? 0).toLocaleString('en-NG')}
-                        </strong>
-                      </span>
-                    </div>
-
-                    {order.canMarkReady && (
-                      <button
-                        onClick={() => markReady(order.id)}
-                        disabled={busyOrderId === order.id}
-                        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#120843] disabled:opacity-60 sm:w-auto sm:self-start"
-                      >
-                        {busyOrderId === order.id ? (
-                          <Loader size={16} className="animate-spin" />
-                        ) : (
-                          <CheckCheck size={16} />
+                        {order.rider && (
+                          <span>
+                            Rider:{' '}
+                            <a
+                              href={`tel:${order.rider.phone}`}
+                              className="text-[#1A0A5E] font-medium"
+                            >
+                              {order.rider.name}
+                            </a>
+                          </span>
                         )}
-                        Mark Ready for Pickup
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+                        <span>
+                          Payout:{' '}
+                          <strong className="text-gray-900">
+                            ₦{(order.partnerPayout ?? 0).toLocaleString('en-NG')}
+                          </strong>
+                        </span>
+                      </div>
+
+                      {order.canMarkReady && (
+                        <button
+                          onClick={() => markReady(order.id)}
+                          disabled={busyOrderId === order.id}
+                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#120843] disabled:opacity-60 sm:w-auto sm:self-start"
+                        >
+                          {busyOrderId === order.id ? (
+                            <Loader size={16} className="animate-spin" />
+                          ) : (
+                            <CheckCheck size={16} />
+                          )}
+                          Mark Ready for Pickup
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Order history */}
-        {orderHistory.length > 0 && (
+        {view === 'orders' && orderView === 'history' && (
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm">
             <div className="p-4 sm:p-6 sm:pb-4 border-b border-gray-100">
               <h2 className="text-lg font-bold text-[#1A0A5E]">Order History</h2>
             </div>
             <div className="p-4 sm:p-6 sm:pt-4 space-y-3">
-              {orderHistory.map((order) => (
-                <div
-                  key={order.id}
-                  className="flex flex-wrap items-center justify-between gap-3 border border-gray-100 rounded-xl px-4 py-3"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-gray-900">
-                      {formatOrderNumber(order.id)} · {order.customer.name}
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {new Date(order.createdAt).toLocaleDateString()} · Payout:{' '}
-                      <strong className="text-gray-800 font-semibold">
-                        ₦{(order.partnerPayout ?? 0).toLocaleString('en-NG')}
-                      </strong>
-                    </p>
-                  </div>
-                  <span
-                    className={`text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
-                      ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
-                    }`}
+              {ordersLoading ? (
+                <p className="py-8 text-center text-sm text-slate-500">Loading orders...</p>
+              ) : ordersError ? (
+                <div className="py-8 text-center text-sm text-slate-600">
+                  <p>We couldn&apos;t load your order history.</p>
+                  <button
+                    type="button"
+                    className="mt-3 font-bold text-[#1A0A5E] underline"
+                    onClick={() => {
+                      setOrdersLoading(true);
+                      fetchOrders();
+                    }}
                   >
-                    {order.status.replace(/_/g, ' ')}
-                  </span>
+                    Try again
+                  </button>
                 </div>
-              ))}
+              ) : orderHistory.length === 0 ? (
+                <p className="py-8 text-center text-sm text-slate-500">No order history yet.</p>
+              ) : (
+                orderHistory.map((order) => (
+                  <div
+                    key={order.id}
+                    className="flex flex-wrap items-center justify-between gap-3 border border-gray-100 rounded-xl px-4 py-3"
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-gray-900">
+                        {formatOrderNumber(order.id)} · {order.customer.name}
+                      </p>
+                      <p className="text-xs text-gray-500">
+                        {new Date(order.createdAt).toLocaleDateString()} · Payout:{' '}
+                        <strong className="text-gray-800 font-semibold">
+                          ₦{(order.partnerPayout ?? 0).toLocaleString('en-NG')}
+                        </strong>
+                      </p>
+                    </div>
+                    <span
+                      className={`text-xs font-bold px-2.5 py-1 rounded-full whitespace-nowrap ${
+                        ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
+                      }`}
+                    >
+                      {order.status.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         )}
