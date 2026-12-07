@@ -13,7 +13,6 @@ export default defineConfig({
     setupFiles: ['tests/integration/setup.ts'],
     fileParallelism: false,
     maxWorkers: 1,
-    minWorkers: 1,
     env: {
       JWT_SECRET: 'local-integration-test-secret-that-is-long-enough-to-sign-tokens',
     },
