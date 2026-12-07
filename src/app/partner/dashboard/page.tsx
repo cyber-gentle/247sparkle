@@ -226,12 +226,6 @@ export default function PartnerDashboardPage() {
             </h2>
             <p className="mt-1 text-sm text-slate-500">Manage your business and incoming orders.</p>
           </div>
-          <span
-            className={`inline-flex items-center rounded-full px-3 py-1.5 text-xs font-bold ${isApproved ? 'bg-emerald-50 text-emerald-700' : isSuspended ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}
-          >
-            <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
-            {isApproved ? 'Approved' : isSuspended ? 'Suspended' : 'Pending approval'}
-          </span>
         </div>
         {/* Approval banners */}
         {!isApproved && !isSuspended && (
