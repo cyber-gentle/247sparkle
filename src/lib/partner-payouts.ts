@@ -1,6 +1,11 @@
 import prisma from '@/lib/db';
 import { partnerPayoutFromOrder } from '@/lib/commission-rates';
 import { createTransferRecipient, initiateTransfer, verifyTransfer } from '@/lib/paystack';
+import {
+  sendBatchPayoutReceipt,
+  sendPayoutFailureNotice,
+  sendSinglePayoutReceipt,
+} from '@/lib/payout-notifications';
 
 /**
  * Partner payouts.
@@ -134,7 +139,9 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
   if (record.payoutReference) {
     const verified = await verifyTransfer(record.payoutReference);
     if (verified.data.status === 'success') {
-      return { state: 'paid' as const, record: await markPayoutPaid(record.id, verified.data) };
+      const paidRecord = await markPayoutPaid(record.id, verified.data);
+      void sendSinglePayoutReceipt(orderId);
+      return { state: 'paid' as const, record: paidRecord };
     }
     if (verified.data.status === 'pending' || verified.data.status === 'otp') {
       return { state: 'processing' as const, record };
@@ -182,7 +189,9 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
     });
 
     if (transfer.data.status === 'success') {
-      return { state: 'paid' as const, record: await markPayoutPaid(updated.id, transfer.data) };
+      const paidRecord = await markPayoutPaid(updated.id, transfer.data);
+      void sendSinglePayoutReceipt(orderId);
+      return { state: 'paid' as const, record: paidRecord };
     }
     return { state: 'processing' as const, record: updated };
   } catch (error) {
@@ -356,7 +365,9 @@ export async function sendPartnerBatch(batchId: string, actorUserId?: string | n
   if (batch.reference) {
     const verified = await verifyTransfer(batch.reference);
     if (verified.data.status === 'success') {
-      return { state: 'paid' as const, batch: await settlePartnerBatch(batch.id, verified.data) };
+      const settled = await settlePartnerBatch(batch.id, verified.data);
+      void sendBatchPayoutReceipt(batch.id);
+      return { state: 'paid' as const, batch: settled };
     }
     if (verified.data.status === 'pending' || verified.data.status === 'otp') {
       return { state: 'processing' as const, batch };
@@ -401,10 +412,9 @@ export async function sendPartnerBatch(batchId: string, actorUserId?: string | n
     });
 
     if (transfer.data.status === 'success') {
-      return {
-        state: 'paid' as const,
-        batch: await settlePartnerBatch(batch.id, transfer.data),
-      };
+      const settled = await settlePartnerBatch(batch.id, transfer.data);
+      void sendBatchPayoutReceipt(batch.id);
+      return { state: 'paid' as const, batch: settled };
     }
     return { state: 'processing' as const, batch };
   } catch (error) {
@@ -413,6 +423,7 @@ export async function sendPartnerBatch(batchId: string, actorUserId?: string | n
       where: { id: batch.id },
       data: { status: 'FAILED', failureReason: message.slice(0, 250) },
     });
+    void sendPayoutFailureNotice(batch.id, message);
     throw new PayoutError(message, 502);
   }
 }
@@ -530,6 +541,7 @@ export async function reconcileOpenBatches() {
       const verified = await verifyTransfer(batch.reference);
       if (verified.data.status === 'success') {
         await settlePartnerBatch(batch.id, verified.data);
+        void sendBatchPayoutReceipt(batch.id);
         settled += 1;
       } else if (verified.data.status === 'failed' || verified.data.status === 'reversed') {
         await prisma.partnerPayoutBatch.update({

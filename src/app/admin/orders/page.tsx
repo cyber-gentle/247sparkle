@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Loader, Search, UserPlus, ArrowRightCircle, Store } from 'lucide-react';
+import { Loader, Search, UserPlus, ArrowRightCircle, Store, Banknote } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
 
@@ -15,7 +15,8 @@ type Order = {
   createdAt: string;
   customer: { user: { fullName: string; email: string; phone: string } };
   rider?: { user: { fullName: string } } | null;
-  partner?: { businessName: string } | null;
+  partner?: { id: string; businessName: string } | null;
+  partnerId?: string | null;
   items: { id: string }[];
 };
 
@@ -125,6 +126,29 @@ export default function AdminOrdersPage() {
       );
     } catch {
       // Non-fatal: routing UI simply shows no options until retried.
+    }
+  }
+
+  async function payPartner(orderId: string) {
+    if (!window.confirm('Pay this partner for this order by Paystack transfer now?')) return;
+    setBusyId(orderId);
+    try {
+      const res = await fetch(`/api/admin/partner-payouts/${orderId}`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Payout failed');
+        return;
+      }
+      if (data.state === 'paid' || data.state === 'already-paid') {
+        toast.success('Partner paid');
+      } else {
+        toast.success('Transfer sent — awaiting Paystack confirmation');
+      }
+      load();
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setBusyId('');
     }
   }
 
