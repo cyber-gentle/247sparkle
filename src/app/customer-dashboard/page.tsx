@@ -115,7 +115,7 @@ export default function CustomerDashboardPage() {
           <div className="mb-6 flex items-start justify-between flex-wrap gap-4 pt-1">
             <div>
               <h1 className="mt-2 text-2xl lg:text-3xl leading-tight font-extrabold tracking-tight text-[#1A0A5E]">
-                Welcome back, {isLoading ? '...' : firstName} <span aria-hidden="true">👋</span>
+                Welcome back, {isLoading ? '...' : firstName}
               </h1>
               <p className="text-sm text-gray-500 mt-1">
                 {isLoading ? (
