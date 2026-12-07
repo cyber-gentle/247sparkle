@@ -8,7 +8,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowLeft, User, Mail, Phone, MapPin, Save, Lock, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import AppLogo from '@/components/ui/AppLogo';
 import PasswordField, { PASSWORD_MIN_LENGTH } from '@/components/ui/PasswordField';
 
 // Mirrors the inline profile input styling, minus the border colour and the
@@ -234,7 +233,6 @@ export default function CustomerProfilePage() {
           <Link href="/customer/dashboard" className="text-gray-600 hover:text-[#1A0A5E]">
             <ArrowLeft size={20} />
           </Link>
-          <AppLogo size={32} src="/images/logo.jpeg" />
           <h1 className="text-xl font-bold text-[#1A0A5E]">Profile</h1>
         </div>
       </header>
