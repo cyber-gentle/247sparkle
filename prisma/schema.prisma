@@ -285,10 +285,18 @@ model Commission {
   amountKobo Int    @default(0)
   status    String  @default("PENDING") // PENDING | PAID | REJECTED
 
+  // Paystack transfer details, written when a partner payout is attempted.
+  payoutReference      String?  @unique // Paystack transfer reference
+  payoutTransferCode   String?  // Paystack transfer code
+  payoutRecipientCode  String?  // Paystack transfer recipient
+  payoutFailureReason  String?
+  paidAt               DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([orderId, riderId])
+  @@unique([orderId, partnerId])
   @@map("commissions")
 }
 

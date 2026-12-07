@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import prisma from '@/lib/db';
 import { confirmOrderPayment } from '@/lib/payments';
+import { markPayoutPaid } from '@/lib/partner-payouts';
 
 // Paystack webhook — the source of truth for payment confirmation.
 // Paystack signs the raw request body with HMAC-SHA512 using the secret key
@@ -32,12 +33,50 @@ export async function POST(request: NextRequest) {
 
   let event: {
     event?: string;
-    data?: { reference?: string; amount?: number; currency?: string; status?: string };
+    data?: {
+      reference?: string;
+      amount?: number;
+      currency?: string;
+      status?: string;
+      transfer_code?: string;
+    };
   };
   try {
     event = JSON.parse(rawBody);
   } catch {
     return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+  }
+
+  // Transfer events confirm partner payouts. A payout is only ever marked PAID
+  // when Paystack reports the transfer as successful.
+  if (
+    (event.event === 'transfer.success' ||
+      event.event === 'transfer.failed' ||
+      event.event === 'transfer.reversed') &&
+    event.data?.reference
+  ) {
+    try {
+      const payout = await prisma.commission.findUnique({
+        where: { payoutReference: event.data.reference },
+      });
+      if (payout && payout.status !== 'PAID') {
+        if (event.event === 'transfer.success') {
+          await markPayoutPaid(payout.id, {
+            reference: event.data.reference,
+            transfer_code: event.data.transfer_code,
+          });
+        } else {
+          await prisma.commission.update({
+            where: { id: payout.id },
+            data: { payoutFailureReason: event.event.replace('transfer.', '') },
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Transfer webhook processing error:', error);
+      return NextResponse.json({ error: 'Internal error' }, { status: 500 });
+    }
+    return NextResponse.json({ received: true }, { status: 200 });
   }
 
   // Only charge.success flips orders to PAID; acknowledge everything else so

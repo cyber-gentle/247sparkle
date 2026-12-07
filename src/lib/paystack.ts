@@ -157,3 +157,119 @@ export async function isPaymentSuccessful(reference: string): Promise<boolean> {
     return false;
   }
 }
+
+// ============= TRANSFERS (partner payouts) =============
+//
+// A partner payout is money going out, not a customer charge. Paystack requires
+// the business to have Transfers enabled and a funded balance; creation also
+// needs the recipient to be created and validated first.
+
+export interface TransferRecipient {
+  recipient_code: string;
+  name: string;
+  account_number: string;
+  bank_code: string;
+}
+
+export interface CreateTransferRecipientResponse {
+  status: boolean;
+  message: string;
+  data: TransferRecipient;
+}
+
+export interface TransferRecord {
+  reference: string;
+  transfer_code: string;
+  status: 'pending' | 'success' | 'failed' | 'reversed' | 'otp' | 'blocked';
+  amount: number;
+  reason?: string;
+  recipient: string;
+}
+
+export interface InitiateTransferResponse {
+  status: boolean;
+  message: string;
+  data: TransferRecord;
+}
+
+export interface VerifyTransferResponse {
+  status: boolean;
+  message: string;
+  data: TransferRecord;
+}
+
+/**
+ * Create (or reuse) a Paystack transfer recipient for a bank account.
+ * account_name is required by newer Paystack accounts.
+ */
+export async function createTransferRecipient(params: {
+  accountNumber: string;
+  bankCode: string;
+  accountName: string;
+}): Promise<CreateTransferRecipientResponse> {
+  try {
+    const response = await paystackAPI.post<CreateTransferRecipientResponse>('/transferrecipient', {
+      type: 'nuban',
+      name: params.accountName,
+      account_number: params.accountNumber,
+      bank_code: params.bankCode,
+      currency: 'NGN',
+    });
+    return response.data;
+  } catch (error: any) {
+    throw new Error(
+      `Failed to create transfer recipient: ${error.response?.data?.message || error.message}`
+    );
+  }
+}
+
+/**
+ * Initiate a single Paystack transfer. `reference` is our idempotency key — the
+ * same reference always maps to at most one transfer at Paystack.
+ */
+export async function initiateTransfer(params: {
+  amountKobo: number;
+  recipientCode: string;
+  reference: string;
+  reason: string;
+}): Promise<InitiateTransferResponse> {
+  if (!Number.isSafeInteger(params.amountKobo) || params.amountKobo <= 0) {
+    throw new Error('Transfer amount must be a positive integer kobo value');
+  }
+  try {
+    const response = await paystackAPI.post<InitiateTransferResponse>('/transfer', {
+      source: 'balance',
+      amount: params.amountKobo,
+      recipient: params.recipientCode,
+      reference: params.reference,
+      reason: params.reason,
+    });
+    return response.data;
+  } catch (error: any) {
+    throw new Error(
+      `Failed to initiate transfer: ${error.response?.data?.message || error.message}`
+    );
+  }
+}
+
+/**
+ * Fetch the authoritative status of a transfer by reference or transfer code.
+ */
+export async function verifyTransfer(referenceOrCode: string): Promise<VerifyTransferResponse> {
+  try {
+    const response = await paystackAPI.get<VerifyTransferResponse>(
+      `/transfer/verify/${referenceOrCode}`
+    );
+    return response.data;
+  } catch (error: any) {
+    throw new Error(`Failed to verify transfer: ${error.response?.data?.message || error.message}`);
+  }
+}
+
+/**
+ * Paystack uses "success" for completed transfers; anything else means the
+ * money has not (yet) reached the partner's bank account.
+ */
+export function isTransferSuccessful(transfer: TransferRecord): boolean {
+  return transfer.status === 'success';
+}
