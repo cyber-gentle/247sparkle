@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { Toaster } from 'sonner';
 import PortalShell from '@/components/portal/PortalShell';
 import CustomerSidebar from '@/app/customer-dashboard/components/CustomerSidebar';
-import NewOrderButton from '@/components/portal/NewOrderButton';
+import { CustomerMobileNav } from '@/components/portal/CustomerMobileNav';
 
 /** Routes that render without this shell. The dashboard has its own chrome. */
 const BARE_ROUTES = ['/customer/login', '/customer/signup', '/customer/dashboard'];
@@ -27,6 +27,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
     <PortalShell
       storageKey="sparkle:customer-sidebar-collapsed"
       title=""
+      customerMobileNav
       sidebar={({ collapsed, onToggle, mobileOpen, onNavigate }) => (
         <CustomerSidebar
           collapsed={collapsed}
@@ -37,8 +38,8 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
       )}
     >
       <Toaster position="top-center" richColors />
-      <div className={pathname.startsWith('/customer/new-order') ? '' : 'pb-24'}>{children}</div>
-      <NewOrderButton />
+      <div className="pb-24 lg:pb-0">{children}</div>
+      <CustomerMobileNav />
     </PortalShell>
   );
 }

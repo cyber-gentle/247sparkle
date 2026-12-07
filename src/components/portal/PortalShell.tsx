@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
 import AppLogo from '@/components/ui/AppLogo';
+import { CustomerMobileAccountActions } from '@/components/portal/CustomerMobileNav';
 
 export interface PortalSidebarRenderProps {
   /** Desktop-only rail state. Always `false` while the mobile drawer is open. */
@@ -24,6 +25,7 @@ interface PortalShellProps {
   storageKey: string;
   /** Shown beside the logo in the mobile top bar. */
   title: string;
+  customerMobileNav?: boolean;
 }
 
 /**
@@ -41,7 +43,13 @@ interface PortalShellProps {
  *   mobile top bar and closed automatically on navigation. It is always shown
  *   expanded there, because an icon-only rail is unusable on a 360px screen.
  */
-export default function PortalShell({ sidebar, children, storageKey, title }: PortalShellProps) {
+export default function PortalShell({
+  sidebar,
+  children,
+  storageKey,
+  title,
+  customerMobileNav = false,
+}: PortalShellProps) {
   // Collapsed by default: the owner asked for the sidebar to start collapsed on login.
   const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -114,17 +122,24 @@ export default function PortalShell({ sidebar, children, storageKey, title }: Po
     <div className="min-h-screen bg-gray-50">
       {/* Mobile top bar */}
       <header className="lg:hidden fixed top-0 left-0 right-0 z-30 h-14 bg-white border-b border-gray-100 flex items-center gap-3 px-4">
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          className="p-2 -ml-2 rounded-lg text-[#1A0A5E] hover:bg-gray-100 transition-colors"
-          aria-label="Open menu"
-          aria-expanded={mobileOpen}
-        >
-          <Menu size={22} />
-        </button>
+        {!customerMobileNav && (
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="p-2 -ml-2 rounded-lg text-[#1A0A5E] hover:bg-gray-100 transition-colors"
+            aria-label="Open menu"
+            aria-expanded={mobileOpen}
+          >
+            <Menu size={22} />
+          </button>
+        )}
         <AppLogo size={26} />
         {title && <span className="text-sm font-bold text-[#1A0A5E] truncate">{title}</span>}
+        {customerMobileNav && (
+          <div className="ml-auto">
+            <CustomerMobileAccountActions />
+          </div>
+        )}
       </header>
 
       {/* Scrim */}
