@@ -51,6 +51,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           createdAt: order.createdAt,
           completedAt: order.status === 'COMPLETED' ? order.updatedAt : null,
           canMarkReady: order.status === 'IN_CLEANING',
+          partnerAcceptedAt: order.partnerAcceptedAt,
           scheduledDate: order.scheduledDate,
           scheduledTime: order.scheduledTime,
           pickupOption: order.pickupOption,

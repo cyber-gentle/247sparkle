@@ -37,6 +37,7 @@ interface PartnerOrder {
   customer: { name: string; phone: string };
   rider: { name: string; phone: string } | null;
   itemCount: number;
+  partnerAcceptedAt?: string | null;
 }
 
 interface PartnerEarnings {
@@ -249,6 +250,29 @@ export default function PartnerDashboardPage() {
       toast.success('Order marked ready for pickup');
       fetchOrders();
       if (selectedOrderId === orderId) fetchOrderDetail(orderId);
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setBusyOrderId('');
+    }
+  };
+
+  const respondToOrder = async (orderId: string, action: 'ACCEPT' | 'DECLINE') => {
+    setBusyOrderId(orderId);
+    try {
+      const response = await fetch(`/api/partner/orders/${orderId}/accept`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ action }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error ?? 'Could not update the order');
+        return;
+      }
+      toast.success(data.message ?? 'Order updated');
+      fetchOrders();
     } catch {
       toast.error('Network error');
     } finally {
@@ -659,7 +683,29 @@ export default function PartnerDashboardPage() {
                         </span>
                       </button>
 
-                      {order.canMarkReady && (
+                      {!order.partnerAcceptedAt && (
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <button
+                            type="button"
+                            onClick={() => respondToOrder(order.id, 'ACCEPT')}
+                            disabled={busyOrderId === order.id}
+                            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#F5C200] px-4 text-sm font-bold text-[#1A0A5E] transition hover:bg-[#E6B000] disabled:opacity-60"
+                          >
+                            <CheckCheck size={16} aria-hidden="true" />
+                            Accept order
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => respondToOrder(order.id, 'DECLINE')}
+                            disabled={busyOrderId === order.id}
+                            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-60"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      )}
+
+                      {order.canMarkReady && order.partnerAcceptedAt && (
                         <button
                           onClick={() => markReady(order.id)}
                           disabled={busyOrderId === order.id}
