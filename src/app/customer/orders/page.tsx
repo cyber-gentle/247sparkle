@@ -153,7 +153,7 @@ export default function CustomerOrdersPage() {
             href="/customer/new-order"
             className="inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl bg-[#1A0A5E] px-4 text-sm font-semibold text-white hover:bg-[#120843] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1A0A5E]"
           >
-            + New Order
+            New Order
           </Link>
         </div>
       </header>
