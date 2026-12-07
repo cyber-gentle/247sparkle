@@ -26,7 +26,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
   return (
     <PortalShell
       storageKey="sparkle:customer-sidebar-collapsed"
-      title="Customer Portal"
+      title=""
       sidebar={({ collapsed, onToggle, mobileOpen, onNavigate }) => (
         <CustomerSidebar
           collapsed={collapsed}

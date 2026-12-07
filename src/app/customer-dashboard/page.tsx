@@ -10,7 +10,7 @@ import ActiveOrderTracker from './components/ActiveOrderTracker';
 import RecentOrdersTable from './components/RecentOrdersTable';
 import QuickActions from './components/QuickActions';
 import CertificatesWidget from './components/CertificatesWidget';
-import { Sparkles, Loader } from 'lucide-react';
+import { Loader } from 'lucide-react';
 
 interface CustomerProfile {
   id: string;
@@ -130,12 +130,6 @@ export default function CustomerDashboardPage() {
           {/* Greeting */}
           <div className="mb-6 flex items-start justify-between flex-wrap gap-4 pt-1">
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Sparkles size={18} className="text-[#F5C200]" />
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-[0.16em]">
-                  Customer Portal
-                </span>
-              </div>
               <h1 className="mt-2 text-2xl lg:text-3xl leading-tight font-extrabold tracking-tight text-[#1A0A5E]">
                 Welcome back, {isLoading ? '...' : firstName} <span aria-hidden="true">👋</span>
               </h1>

@@ -124,7 +124,7 @@ export default function PortalShell({ sidebar, children, storageKey, title }: Po
           <Menu size={22} />
         </button>
         <AppLogo size={26} />
-        <span className="text-sm font-bold text-[#1A0A5E] truncate">{title}</span>
+        {title && <span className="text-sm font-bold text-[#1A0A5E] truncate">{title}</span>}
       </header>
 
       {/* Scrim */}

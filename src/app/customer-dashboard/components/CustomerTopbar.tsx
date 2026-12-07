@@ -44,7 +44,6 @@ export default function CustomerTopbar({
         </button>
         <div className="flex items-center gap-2 lg:hidden">
           <AppLogo size={30} />
-          <span className="text-xs font-bold text-[#1A0A5E]">Customer Portal</span>
         </div>
         <div className="relative hidden lg:block">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
