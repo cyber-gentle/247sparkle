@@ -1,5 +1,5 @@
 'use client';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import AppLogo from '@/components/ui/AppLogo';
@@ -58,6 +58,19 @@ export default function CustomerSidebar({
 }: CustomerSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const [profileName, setProfileName] = useState('');
+
+  useEffect(() => {
+    if (customer !== undefined) return;
+    const controller = new AbortController();
+    fetch('/api/customer/profile', { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => setProfileName(data?.customer?.fullName || ''))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [customer]);
+
+  const firstName = (customer?.fullName || profileName).trim().split(/\s+/)[0];
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -82,9 +95,9 @@ export default function CustomerSidebar({
               <span className="text-[#F5C200]">247</span>
               <span className="text-[#CC0000]"> Sparkle</span>
             </span>
-            <span className="text-[9px] font-medium tracking-widest uppercase text-white/40">
-              Customer Portal
-            </span>
+            {firstName && (
+              <span className="mt-1 truncate text-xs font-medium text-white/80">{firstName}</span>
+            )}
           </div>
         )}
       </div>
@@ -135,28 +148,6 @@ export default function CustomerSidebar({
 
       {/* Bottom */}
       <div className="border-t border-white/10 p-2">
-        {/* User info */}
-        {!collapsed && (
-          <div className="flex items-center gap-3 px-3 py-2.5 mb-1">
-            <div className="w-8 h-8 rounded-full bg-[#F5C200] flex items-center justify-center text-[#1A0A5E] text-xs font-bold shrink-0">
-              {customer?.fullName
-                ? customer.fullName
-                    .split(' ')
-                    .filter(Boolean)
-                    .map((n) => n[0])
-                    .slice(0, 2)
-                    .join('')
-                    .toUpperCase()
-                : '?'}
-            </div>
-            <div className="overflow-hidden">
-              <div className="text-xs font-bold text-white truncate">
-                {customer?.fullName ?? ''}
-              </div>
-              <div className="text-[10px] text-white/40 truncate">{customer?.email ?? ''}</div>
-            </div>
-          </div>
-        )}
         <button
           onClick={handleLogout}
           className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-white/60 hover:bg-white/10 hover:text-white transition-all duration-150 ${
