@@ -32,10 +32,10 @@ export default function ImageUploadField({
   const [localError, setLocalError] = useState<string>('');
 
   useEffect(() => {
-    if (value) {
+    if (value && folder !== '247sparkle/partners/nin') {
       setPreviewUrl(value);
     }
-  }, [value]);
+  }, [value, folder]);
 
   const handleFile = async (file: File) => {
     setLocalError('');
@@ -77,7 +77,7 @@ export default function ImageUploadField({
         throw new Error(data.error || 'Upload failed');
       }
 
-      setPreviewUrl(data.url);
+      if (!data.private) setPreviewUrl(data.url);
       onChange(data.url);
       toast.success('Photo uploaded successfully');
     } catch (err: unknown) {

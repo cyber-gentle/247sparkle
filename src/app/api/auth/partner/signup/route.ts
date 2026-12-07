@@ -3,6 +3,7 @@ import { hash } from 'bcryptjs';
 import prisma from '@/lib/db';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { partnerSignupRequestSchema } from '@/lib/provider-signup-validation';
+import { identityPathFromReceipt } from '@/lib/private-identity';
 
 export async function POST(request: NextRequest) {
   const limited = await rateLimitRequest(request, 'auth', RATE_LIMIT_POLICIES.auth);
@@ -21,6 +22,14 @@ export async function POST(request: NextRequest) {
       );
     }
     const validatedData = parsed.data;
+
+    const identityPath = await identityPathFromReceipt(validatedData.ninPhotoUrl);
+    if (!identityPath) {
+      return NextResponse.json(
+        { error: 'Identity upload has expired or is invalid. Please upload it again.' },
+        { status: 400 }
+      );
+    }
 
     // Check if user already exists
     const existingUser = await prisma.user.findUnique({
@@ -49,7 +58,7 @@ export async function POST(request: NextRequest) {
             businessName: validatedData.businessName,
             ownerName: validatedData.ownerName,
             ownerPhotoUrl: validatedData.ownerPhotoUrl || null,
-            ninPhotoUrl: validatedData.ninPhotoUrl || null,
+            ninPhotoUrl: identityPath,
             address: validatedData.address,
             openingTime: validatedData.openingTime,
             closingTime: validatedData.closingTime,

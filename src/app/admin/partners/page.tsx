@@ -10,6 +10,7 @@ type Partner = {
   businessName: string;
   ownerName: string;
   ownerPhotoUrl?: string | null;
+  hasPrivateIdentity?: boolean;
   address: string;
   approvalStatus: string;
   workloadStatus: string;
@@ -174,7 +175,17 @@ export default function AdminPartnersPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-4 text-slate-600">{partner.ownerName}</td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {partner.ownerName}
+                        {partner.hasPrivateIdentity && (
+                          <a
+                            className="block text-xs text-blue-700 underline"
+                            href={`/api/admin/partners/${partner.id}/identity`}
+                          >
+                            Download identity document
+                          </a>
+                        )}
+                      </td>
                       <td className="px-5 py-4 text-slate-600">{partner.user.phone || '—'}</td>
                       <td className="px-5 py-4">
                         <span
