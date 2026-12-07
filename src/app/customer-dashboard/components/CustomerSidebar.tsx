@@ -16,11 +16,11 @@ import {
 import { toast } from 'sonner';
 
 export function formatSidebarDate(date: Date) {
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
+  const day = date.getDate();
+  const suffix =
+    day % 100 >= 11 && day % 100 <= 13 ? 'th' : { 1: 'st', 2: 'nd', 3: 'rd' }[day % 10] || 'th';
+  const month = new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(date);
+  return `${day}${suffix} ${month} ${date.getFullYear()}`;
 }
 
 const NAV_ITEMS = [
@@ -82,7 +82,7 @@ export default function CustomerSidebar({
   return (
     <aside
       className={`fixed left-0 top-0 bottom-0 z-40 flex flex-col bg-[#1A0A5E] transition-all duration-300 ease-in-out ${
-        collapsed ? 'w-16' : 'w-56'
+        collapsed ? 'w-16' : 'w-44'
       } ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}
     >
       {/* Logo */}

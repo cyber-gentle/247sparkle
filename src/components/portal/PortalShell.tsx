@@ -173,7 +173,7 @@ export default function PortalShell({
       {/* Content */}
       <div
         className={`pt-14 lg:pt-0 transition-[margin] duration-300 ${
-          collapsed ? 'lg:ml-16' : customerMobileNav ? 'lg:ml-56' : 'lg:ml-64'
+          collapsed ? 'lg:ml-16' : customerMobileNav ? 'lg:ml-44' : 'lg:ml-64'
         }`}
       >
         {children}
