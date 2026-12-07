@@ -34,7 +34,7 @@ export default function RecentOrdersTable() {
         // Extract orders array from response
         const ordersArray = result.orders || [];
 
-        const formattedOrders = ordersArray.slice(0, 5).map((order: any) => ({
+        const formattedOrders = ordersArray.slice(0, 3).map((order: any) => ({
           id: order.id,
           orderNumber: formatOrderNumber(order.id),
           service: (order.serviceType?.toLowerCase() || 'laundry') as ServiceType,
