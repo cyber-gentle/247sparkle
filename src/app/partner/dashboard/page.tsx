@@ -67,6 +67,9 @@ interface PartnerOrderDetail {
   createdAt: string;
   completedAt: string | null;
   canMarkReady: boolean;
+  // Present on the detail payload; the panel needs it to tell an unanswered
+  // routed order from one this shop has already taken on.
+  partnerAcceptedAt?: string | null;
   scheduledDate: string | null;
   scheduledTime: string | null;
   pickupOption: string | null;
@@ -114,6 +117,11 @@ export default function PartnerDashboardPage() {
   const [ordersError, setOrdersError] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [busyOrderId, setBusyOrderId] = useState('');
+
+  // Declining needs a reason, so it opens a small sheet instead of firing
+  // straight away: the admin needs to know why the order moved on.
+  const [declineOrderId, setDeclineOrderId] = useState<string | null>(null);
+  const [declineReason, setDeclineReason] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [orderDetail, setOrderDetail] = useState<PartnerOrderDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -267,14 +275,14 @@ export default function PartnerDashboardPage() {
     }
   };
 
-  const respondToOrder = async (orderId: string, action: 'ACCEPT' | 'DECLINE') => {
+  const respondToOrder = async (orderId: string, action: 'ACCEPT' | 'DECLINE', reason?: string) => {
     setBusyOrderId(orderId);
     try {
       const response = await fetch(`/api/partner/orders/${orderId}/accept`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, ...(reason ? { reason } : {}) }),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -282,6 +290,8 @@ export default function PartnerDashboardPage() {
         return;
       }
       toast.success(data.message ?? 'Order updated');
+      setDeclineOrderId(null);
+      setDeclineReason('');
       fetchOrders();
     } catch {
       toast.error('Network error');
@@ -835,12 +845,60 @@ export default function PartnerDashboardPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => respondToOrder(order.id, 'DECLINE')}
+                            onClick={() => {
+                              setDeclineOrderId(order.id);
+                              setDeclineReason('');
+                            }}
                             disabled={busyOrderId === order.id}
                             className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-60"
                           >
                             Decline
                           </button>
+                        </div>
+                      )}
+
+                      {declineOrderId === order.id && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                          <label
+                            htmlFor={`decline-reason-${order.id}`}
+                            className="text-xs font-bold uppercase tracking-wide text-amber-800"
+                          >
+                            Why can&apos;t you take this order?
+                          </label>
+                          <p className="mt-1 text-xs text-amber-800/80">
+                            The customer&apos;s order goes to another shop, so tell us what got in
+                            the way.
+                          </p>
+                          <textarea
+                            id={`decline-reason-${order.id}`}
+                            value={declineReason}
+                            onChange={(e) => setDeclineReason(e.target.value.slice(0, 240))}
+                            rows={2}
+                            placeholder="e.g. Fully booked until Friday"
+                            className="mt-2 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                          />
+                          <div className="mt-2 flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                respondToOrder(order.id, 'DECLINE', declineReason.trim())
+                              }
+                              disabled={declineReason.trim().length < 3 || busyOrderId === order.id}
+                              className="min-h-10 flex-1 rounded-lg bg-amber-600 px-3 text-sm font-bold text-white transition hover:bg-amber-700 disabled:opacity-50"
+                            >
+                              Confirm decline
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeclineOrderId(null);
+                                setDeclineReason('');
+                              }}
+                              className="min-h-10 rounded-lg border border-amber-300 px-3 text-sm font-bold text-amber-800 transition hover:bg-amber-100"
+                            >
+                              Cancel
+                            </button>
+                          </div>
                         </div>
                       )}
 
@@ -1047,7 +1105,83 @@ export default function PartnerDashboardPage() {
                     )}
                   </div>
 
-                  {orderDetail.canMarkReady && (
+                  {/* An unanswered order must be answered before anything else:
+                      offering "Mark Ready" here let a shop skip the decision. */}
+                  {orderDetail.status === 'PICKED_UP' && !orderDetail.partnerAcceptedAt && (
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <button
+                        type="button"
+                        onClick={() => respondToOrder(orderDetail.id, 'ACCEPT')}
+                        disabled={busyOrderId === orderDetail.id}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#F5C200] px-4 text-sm font-bold text-[#1A0A5E] transition hover:bg-[#E6B000] disabled:opacity-60"
+                      >
+                        <CheckCheck size={16} aria-hidden="true" />
+                        Accept order
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeclineOrderId(orderDetail.id);
+                          setDeclineReason('');
+                        }}
+                        disabled={busyOrderId === orderDetail.id}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-600 transition hover:bg-slate-100 disabled:opacity-60"
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  )}
+
+                  {declineOrderId === orderDetail.id && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                      <label
+                        htmlFor={`decline-reason-detail-${orderDetail.id}`}
+                        className="text-xs font-bold uppercase tracking-wide text-amber-800"
+                      >
+                        Why can&apos;t you take this order?
+                      </label>
+                      <p className="mt-1 text-xs text-amber-800/80">
+                        The customer&apos;s order goes to another shop, so tell us what got in the
+                        way.
+                      </p>
+                      <textarea
+                        id={`decline-reason-detail-${orderDetail.id}`}
+                        value={declineReason}
+                        onChange={(e) => setDeclineReason(e.target.value.slice(0, 240))}
+                        rows={2}
+                        placeholder="e.g. Fully booked until Friday"
+                        className="mt-2 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      />
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            respondToOrder(orderDetail.id, 'DECLINE', declineReason.trim())
+                          }
+                          disabled={
+                            declineReason.trim().length < 3 || busyOrderId === orderDetail.id
+                          }
+                          className="min-h-10 flex-1 rounded-lg bg-amber-600 px-3 text-sm font-bold text-white transition hover:bg-amber-700 disabled:opacity-50"
+                        >
+                          Confirm decline
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeclineOrderId(null);
+                            setDeclineReason('');
+                          }}
+                          className="min-h-10 rounded-lg border border-amber-300 px-3 text-sm font-bold text-amber-800 transition hover:bg-amber-100"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Only an order this shop has actually accepted can be marked
+                      ready; Mark Ready on an unanswered order skipped the decision. */}
+                  {orderDetail.canMarkReady && orderDetail.partnerAcceptedAt && (
                     <button
                       onClick={() => markReady(orderDetail.id)}
                       disabled={busyOrderId === orderDetail.id}

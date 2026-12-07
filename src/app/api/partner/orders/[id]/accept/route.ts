@@ -4,8 +4,17 @@ import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { notifyOrderStatusChange } from '@/lib/order-notifications';
+import { findNextPartner, offerOrderToPartner } from '@/lib/partner-routing';
+import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
 
-const acceptSchema = z.object({ action: z.enum(['ACCEPT', 'DECLINE']) });
+const DECLINE_REASON_MAX = 240;
+
+const acceptSchema = z.object({
+  action: z.enum(['ACCEPT', 'DECLINE']),
+  // Required on DECLINE so an admin can see why the order moved on; ignored on
+  // ACCEPT, which needs no explanation.
+  reason: z.string().trim().max(DECLINE_REASON_MAX).optional(),
+});
 
 /**
  * PUT /api/partner/orders/[id]/accept - a routed partner accepts or declines.
@@ -24,7 +33,14 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
   try {
     const { id } = await params;
-    const { action } = acceptSchema.parse(await request.json());
+    const { action, reason } = acceptSchema.parse(await request.json());
+
+    if (action === 'DECLINE' && !reason) {
+      return NextResponse.json(
+        { error: 'Tell us why you cannot take this order' },
+        { status: 400 }
+      );
+    }
 
     const partner = await prisma.partner.findUnique({
       where: { userId: auth.session.userId },
@@ -37,7 +53,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const order = await prisma.order.findFirst({
       where: { id, partnerId: partner.id },
-      select: { id: true, status: true, partnerAcceptedAt: true, partnerRejectedAt: true },
+      select: {
+        id: true,
+        status: true,
+        partnerAcceptedAt: true,
+        partnerRejectedAt: true,
+        declinedPartnerIds: true,
+      },
     });
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     if (order.status !== 'PICKED_UP' && order.status !== 'IN_CLEANING') {
@@ -68,11 +90,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // DECLINE: only the unanswered routing can be declined.
+    const declineReason = (reason ?? '').slice(0, DECLINE_REASON_MAX);
     const declined = await prisma.order.updateMany({
       where: { id, partnerId: partner.id, partnerAcceptedAt: null },
       data: {
         partnerId: null,
         partnerRejectedAt: new Date(),
+        // Keep the reason on the order so an admin can see why it moved on.
+        // The next shop's offer clears it again.
+        partnerRejectReason: declineReason,
         partnerResponseDueAt: null,
       },
     });
@@ -83,29 +109,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
-    // Offer the order to the next available shop straight away.
-    const next = await prisma.partner.findFirst({
-      where: {
-        approvalStatus: 'APPROVED',
-        workloadStatus: 'AVAILABLE',
-        id: { not: partner.id },
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-    });
+    // Offer the order to the next available shop straight away, skipping every
+    // shop it has already been through so it cannot bounce back and forth.
+    const excluded = [...new Set([...order.declinedPartnerIds, partner.id])];
+    const next = await findNextPartner({ excludeIds: excluded });
     if (next) {
-      await prisma.order.updateMany({
-        where: { id, partnerId: null },
-        data: {
-          partnerId: next.id,
-          partnerAcceptedAt: null,
-          partnerRejectedAt: null,
-          partnerRejectReason: null,
-          partnerResponseDueAt: new Date(Date.now() + 3 * 60 * 60 * 1000),
-        },
+      const offered = await offerOrderToPartner({
+        orderId: id,
+        partnerId: next.id,
+        previousPartnerId: null,
       });
-      if (order.status === 'PICKED_UP') {
-        await notifyOrderStatusChange(id, 'PICKED_UP');
+      if (offered) {
+        if (order.status === 'PICKED_UP') {
+          await notifyOrderStatusChange(id, 'PICKED_UP');
+        }
+        void sendPartnerNewOrderNotice(id).catch(() => undefined);
       }
     }
 
