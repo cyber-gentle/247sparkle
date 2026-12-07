@@ -44,6 +44,7 @@ function unpaidOrder(overrides: Record<string, unknown> = {}) {
     totalKobo: 150_000,
     paymentStatus: 'UNPAID',
     paystackReference: null,
+    paystackCheckoutUrl: null,
     customerId: 'customer-1',
     customer: {
       userId: CUSTOMER_USER_ID,
@@ -169,6 +170,23 @@ describe('POST /api/orders/[id]/pay (retry payment)', () => {
     expect(response.status).toBe(409);
     expect(paystack.initializePayment).not.toHaveBeenCalled();
     expect(db.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('returns the original checkout URL without creating a second transaction', async () => {
+    db.order.findUnique.mockResolvedValue(
+      unpaidOrder({
+        paystackReference: 'existing-reference',
+        paystackCheckoutUrl: 'https://checkout.paystack.test/previous',
+      })
+    );
+    paystack.verifyPayment.mockResolvedValue({ status: true, data: { status: 'pending' } });
+    const response = await POST(payRequest(), { params: Promise.resolve({ id: ORDER_ID }) });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      reference: 'existing-reference',
+      paymentUrl: 'https://checkout.paystack.test/previous',
+    });
+    expect(paystack.initializePayment).not.toHaveBeenCalled();
   });
 
   it('does not replace a reference when verification fails', async () => {

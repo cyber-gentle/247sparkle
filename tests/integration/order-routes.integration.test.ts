@@ -70,6 +70,7 @@ describe('database-backed customer order routes', () => {
       totalKobo: 500_000,
       totalAmount: 5000,
       paystackReference: payload.order.reference,
+      paystackCheckoutUrl: 'https://paystack.test/authorize',
     });
     expect(savedOrder?.items).toEqual([
       expect.objectContaining({

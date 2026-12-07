@@ -11,9 +11,8 @@ import { paymentCallbackUrl } from '@/lib/payment-callback';
  * POST /api/orders/[id]/pay — (re-)initialize Paystack payment for an order.
  *
  * For legacy orders with no reference, atomically reserve one before asking
- * Paystack to initialize checkout. Existing references are never replaced:
- * ambiguous or abandoned checkouts require support review until an attempt
- * ledger and safe retry workflow are available.
+ * Paystack to initialize checkout. Existing references are never replaced;
+ * when available, their original checkout URL can be resumed safely.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const limited = await rateLimitRequest(request, 'order-mutation', RATE_LIMIT_POLICIES.mutation);
@@ -77,8 +76,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           }
           return NextResponse.json({ error: 'Order is already paid' }, { status: 409 });
         }
-        // A previous checkout may still complete after a new one starts.
-        // Do not replace its reference without an attempt ledger.
+        // Reuse the same pending transaction rather than creating a second
+        // payable checkout. Paystack may expire the URL; abandoned, failed,
+        // or legacy attempts without a URL still require support review.
+        if (
+          previous.status &&
+          ['pending', 'ongoing'].includes(previous.data.status) &&
+          order.paystackCheckoutUrl
+        ) {
+          return NextResponse.json({
+            message: 'Resume your existing checkout',
+            paymentUrl: order.paystackCheckoutUrl,
+            reference: order.paystackReference,
+          });
+        }
         return NextResponse.json(
           { error: 'An existing payment requires review. Contact support before retrying.' },
           { status: 409 }
@@ -117,6 +128,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!paystackResponse.status || paystackResponse.data.reference !== paymentReference) {
       throw new Error('Paystack returned an unexpected payment reference');
     }
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { paystackCheckoutUrl: paystackResponse.data.authorization_url },
+    });
 
     return NextResponse.json(
       {

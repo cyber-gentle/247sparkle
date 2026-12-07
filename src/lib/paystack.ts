@@ -30,7 +30,7 @@ export interface VerifyPaymentResponse {
     amount: number;
     currency?: string;
     paid_at: string;
-    status: 'success' | 'failed' | 'abandoned';
+    status: 'success' | 'failed' | 'abandoned' | 'pending' | 'ongoing' | 'processing';
     customer: {
       id: number;
       email: string;
