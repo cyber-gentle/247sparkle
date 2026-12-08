@@ -13,7 +13,12 @@ export const metadata: Metadata = {
   description:
     '247Sparkle delivers reliable on-demand laundry, home cleaning, and fumigation services across Otukpo — with pickup, secure payment, and doorstep delivery, 24/7.',
   icons: {
-    icon: [{ url: '/favicon.ico', type: 'image/x-icon' }],
+    icon: [
+      { url: '/favicon.ico', type: 'image/x-icon' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+      { url: '/icon-512.png', type: 'image/png', sizes: '512x512' },
+    ],
+    apple: [{ url: '/apple-icon.png', sizes: '180x180' }],
   },
 };
 
