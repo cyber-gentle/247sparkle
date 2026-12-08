@@ -19,7 +19,11 @@ const rateLimitLib = vi.hoisted(() => ({
   RATE_LIMIT_POLICIES: { testimonialSubmission: {}, mutation: {} },
 }));
 
-vi.mock('@/lib/db', () => ({ default: db }));
+vi.mock('@/lib/db', () => ({
+  default: db,
+  isDatabaseConfigured: () => true,
+  isDatabaseSetupError: () => false,
+}));
 vi.mock('@/lib/api-auth', () => ({ requireRole: authLib.requireRole }));
 vi.mock('@/lib/api-rate-limit', () => ({
   rateLimitRequest: rateLimitLib.rateLimitRequest,
@@ -184,5 +188,54 @@ describe('admin testimonial moderation', () => {
 
     expect(response.status).toBe(200);
     expect(db.testimonial.delete).toHaveBeenCalledWith({ where: { id: 't1' } });
+  });
+});
+
+describe('when the database is not configured (fresh local checkout)', () => {
+  it('serves an empty list instead of a 500', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/db', () => ({
+      default: { testimonial: { findMany: vi.fn() } },
+      isDatabaseConfigured: () => false,
+      isDatabaseSetupError: () => false,
+    }));
+    vi.doMock('@/lib/api-rate-limit', () => ({
+      rateLimitRequest: vi.fn().mockResolvedValue(null),
+      RATE_LIMIT_POLICIES: { testimonialSubmission: {}, mutation: {} },
+    }));
+
+    const { GET } = await import('@/app/api/testimonials/route');
+    const response = await GET();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.testimonials).toEqual([]);
+    vi.doUnmock('@/lib/db');
+    vi.doUnmock('@/lib/api-rate-limit');
+  });
+
+  it('treats an unreachable database as a setup gap, not a server error', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/db', () => ({
+      default: {
+        testimonial: {
+          findMany: vi.fn().mockRejectedValue(
+            Object.assign(new Error('Authentication failed'), {
+              name: 'PrismaClientInitializationError',
+            })
+          ),
+        },
+      },
+      isDatabaseConfigured: () => true,
+      isDatabaseSetupError: (error: any) => error?.name === 'PrismaClientInitializationError',
+    }));
+
+    const { GET } = await import('@/app/api/testimonials/route');
+    const response = await GET();
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.testimonials).toEqual([]);
+    vi.doUnmock('@/lib/db');
   });
 });

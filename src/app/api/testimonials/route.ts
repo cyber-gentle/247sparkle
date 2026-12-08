@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import prisma from '@/lib/db';
+import prisma, { isDatabaseConfigured, isDatabaseSetupError } from '@/lib/db';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 
 // Public testimonial endpoints. The homepage lists approved testimonials;
@@ -19,6 +19,16 @@ const submissionSchema = z.object({
  * GET /api/testimonials — approved testimonials for the homepage, newest first.
  */
 export async function GET() {
+  // The homepage asks for these on every visit. A local checkout without a
+  // database is a setup gap, not a failure worth a 500 and a stack trace:
+  // answer with an empty list and say so once, clearly, in the log.
+  if (!isDatabaseConfigured()) {
+    console.warn(
+      'Skipping testimonials: DATABASE_URL is not set. Add it to .env.local to see real data.'
+    );
+    return NextResponse.json({ testimonials: [] }, { status: 200 });
+  }
+
   try {
     const testimonials = await prisma.testimonial.findMany({
       where: { approved: true },
@@ -28,6 +38,10 @@ export async function GET() {
 
     return NextResponse.json({ testimonials }, { status: 200 });
   } catch (error) {
+    if (isDatabaseSetupError(error)) {
+      console.warn('Skipping testimonials: the database could not be reached. Check DATABASE_URL.');
+      return NextResponse.json({ testimonials: [] }, { status: 200 });
+    }
     console.error('List testimonials error:', error);
     return NextResponse.json({ error: 'Failed to load testimonials' }, { status: 500 });
   }
