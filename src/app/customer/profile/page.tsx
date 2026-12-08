@@ -6,7 +6,18 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ArrowLeft, User, Mail, Phone, MapPin, Save, Lock, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  User,
+  Mail,
+  Phone,
+  MapPin,
+  Save,
+  Lock,
+  Plus,
+  Trash2,
+  Pencil,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import PasswordField, { PASSWORD_MIN_LENGTH } from '@/components/ui/PasswordField';
 
@@ -51,6 +62,9 @@ export default function CustomerProfilePage() {
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [newAddress, setNewAddress] = useState({ label: '', address: '' });
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
+  const [editAddress, setEditAddress] = useState({ label: '', address: '' });
+  const [isSavingAddressEdit, setIsSavingAddressEdit] = useState(false);
 
   const {
     register,
@@ -185,14 +199,55 @@ export default function CustomerProfilePage() {
         body: JSON.stringify(newAddress),
       });
 
-      if (!response.ok) throw new Error('Failed to add address');
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to add address');
+      }
 
       toast.success('Address added');
       setNewAddress({ label: '', address: '' });
       setShowAddressForm(false);
       fetchAddresses();
-    } catch (error) {
-      toast.error('Failed to add address');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to add address');
+    }
+  };
+
+  const startEditingAddress = (address: Address) => {
+    setEditingAddressId(address.id);
+    setEditAddress({ label: address.label, address: address.address });
+  };
+
+  const handleSaveAddressEdit = async (id: string) => {
+    if (!editAddress.label.trim() || !editAddress.address.trim()) {
+      toast.error('Please fill in all fields');
+      return;
+    }
+
+    setIsSavingAddressEdit(true);
+    try {
+      const response = await fetch(`/api/customer/addresses/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          label: editAddress.label.trim(),
+          address: editAddress.address.trim(),
+        }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to update address');
+      }
+
+      toast.success('Address updated');
+      setEditingAddressId(null);
+      fetchAddresses();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to update address');
+    } finally {
+      setIsSavingAddressEdit(false);
     }
   };
 
@@ -357,24 +412,80 @@ export default function CustomerProfilePage() {
             <p className="text-sm text-gray-500 text-center py-5">No saved addresses yet</p>
           ) : (
             <div className="space-y-2">
-              {addresses.map((addr) => (
-                <div
-                  key={addr.id}
-                  className="flex items-start justify-between gap-3 p-3 border border-gray-200 rounded-lg"
-                >
-                  <div className="min-w-0 break-words">
-                    <p className="font-semibold text-[#1A0A5E]">{addr.label}</p>
-                    <p className="text-sm text-gray-600">{addr.address}</p>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteAddress(addr.id)}
-                    aria-label={`Delete ${addr.label} address`}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600"
+              {addresses.map((addr) =>
+                editingAddressId === addr.id ? (
+                  <div
+                    key={addr.id}
+                    className="space-y-3 rounded-lg border border-[#1A0A5E]/30 bg-gray-50 p-3"
                   >
-                    <Trash2 size={18} />
-                  </button>
-                </div>
-              ))}
+                    <input
+                      type="text"
+                      aria-label="Address name"
+                      placeholder="Home, Office, Mum's place…"
+                      maxLength={30}
+                      value={editAddress.label}
+                      onChange={(e) => setEditAddress({ ...editAddress, label: e.target.value })}
+                      className="w-full rounded-lg border border-gray-300 px-4 py-2"
+                    />
+                    <textarea
+                      aria-label="Address"
+                      placeholder="Full address"
+                      value={editAddress.address}
+                      onChange={(e) => setEditAddress({ ...editAddress, address: e.target.value })}
+                      rows={2}
+                      className="w-full rounded-lg border border-gray-300 px-4 py-2"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleSaveAddressEdit(addr.id)}
+                        disabled={isSavingAddressEdit}
+                        className="min-h-11 rounded-lg bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-60"
+                      >
+                        {isSavingAddressEdit ? 'Saving…' : 'Save'}
+                      </button>
+                      <button
+                        onClick={() => setEditingAddressId(null)}
+                        className="min-h-11 rounded-lg bg-gray-300 px-4 text-sm font-semibold text-gray-700 hover:bg-gray-400"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    key={addr.id}
+                    className="flex items-start justify-between gap-3 p-3 border border-gray-200 rounded-lg"
+                  >
+                    <div className="min-w-0 break-words">
+                      <p className="font-semibold text-[#1A0A5E]">
+                        {addr.label || 'Address'}
+                        {addr.isDefault && (
+                          <span className="ml-2 rounded-full bg-[#F5C200] px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#1A0A5E]">
+                            Default
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-sm text-gray-600">{addr.address}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center">
+                      <button
+                        onClick={() => startEditingAddress(addr)}
+                        aria-label={`Edit ${addr.label} address`}
+                        className="flex h-11 w-11 items-center justify-center rounded-lg text-[#1A0A5E] hover:bg-[#1A0A5E]/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1A0A5E]"
+                      >
+                        <Pencil size={17} />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteAddress(addr.id)}
+                        aria-label={`Delete ${addr.label} address`}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600"
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              )}
             </div>
           )}
         </div>

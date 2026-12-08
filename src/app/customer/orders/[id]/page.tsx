@@ -30,6 +30,9 @@ interface OrderDetails {
   createdAt: string;
   pickupAddress?: string;
   deliveryAddress?: string;
+  /** True when this order's pickup address is already in the customer's saved list. */
+  addressSaved?: boolean;
+  savedAddressLabel?: string | null;
   scheduledDate?: string;
   scheduledTime?: string;
   items?: Array<{
@@ -65,6 +68,10 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
   const [cancelReason, setCancelReason] = useState('');
   const [submittingRequest, setSubmittingRequest] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
+  // The "keep this address" offer: hidden once saved, skipped, or already saved.
+  const [addressPromptDismissed, setAddressPromptDismissed] = useState(false);
+  const [addressLabel, setAddressLabel] = useState('');
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
   // Guards against double verification (React strict mode re-runs effects).
   const verifyAttempted = useRef(false);
 
@@ -109,6 +116,11 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
 
       const data = await response.json();
       setOrder(data.order);
+      // Seed the address-name field once, so the customer is asked once and
+      // their edit is never overwritten by the 15s refresh.
+      if (data.order?.pickupAddress) {
+        setAddressLabel((current) => current || data.order.pickupAddress);
+      }
     } catch (error) {
       console.error('Error fetching order:', error);
       toast.error('Failed to load order details');
@@ -199,6 +211,49 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
       }
     }
   }, [order, orderId]);
+
+  const saveAddressForLater = async () => {
+    if (!order) return;
+    const address = order.pickupAddress || order.deliveryAddress;
+    if (!address) return;
+
+    const trimmedLabel = addressLabel.trim();
+    if (!trimmedLabel) {
+      toast.error('Give the address a name, or skip.');
+      return;
+    }
+    if (trimmedLabel.length > 30) {
+      toast.error('Keep the name under 30 characters.');
+      return;
+    }
+
+    setIsSavingAddress(true);
+    try {
+      const response = await fetch('/api/customer/addresses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ label: trimmedLabel, address }),
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok) {
+        toast.success(`Saved as "${trimmedLabel}"`);
+        setAddressPromptDismissed(true);
+        setOrder((current) =>
+          current ? { ...current, addressSaved: true, savedAddressLabel: trimmedLabel } : current
+        );
+      } else if (response.status === 409) {
+        setAddressPromptDismissed(true);
+      } else {
+        throw new Error(data.error || 'Could not save the address');
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Could not save the address');
+    } finally {
+      setIsSavingAddress(false);
+    }
+  };
 
   // (Re-)initialize payment for an unpaid order: covers both failed initial
   // initialization and abandoned checkouts.
@@ -381,6 +436,53 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
             />
           </div>
         </div>
+
+        {/* Keep this address? — the customer decides, we never save silently. */}
+        {order.pickupAddress && !order.addressSaved && !addressPromptDismissed && (
+          <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-8 mb-4 sm:mb-6 shadow-sm">
+            <h3 className="text-lg font-bold text-[#1A0A5E]">Keep this address for next time?</h3>
+            <p className="mt-1 text-sm text-gray-600">
+              We can save it so your next booking is one tap. You decide — nothing is saved unless
+              you ask.
+            </p>
+            <div className="mt-4 flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm text-gray-700">
+              <MapPin size={16} className="shrink-0 text-[#1A0A5E]" />
+              <span className="min-w-0 break-words">{order.pickupAddress}</span>
+            </div>
+            <label
+              htmlFor="saved-address-label"
+              className="mt-4 block text-xs font-bold uppercase tracking-wide text-slate-600"
+            >
+              What should we call it?
+            </label>
+            <input
+              id="saved-address-label"
+              type="text"
+              value={addressLabel}
+              onChange={(event) => setAddressLabel(event.target.value)}
+              maxLength={30}
+              placeholder="Home, Office, Mum's place…"
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-[#1A0A5E] focus:outline-none focus:ring-2 focus:ring-[#1A0A5E]"
+            />
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={saveAddressForLater}
+                disabled={isSavingAddress}
+                className="min-h-11 flex-1 rounded-xl bg-[#1A0A5E] px-4 text-sm font-bold text-white disabled:opacity-60"
+              >
+                {isSavingAddress ? 'Saving…' : 'Save address'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddressPromptDismissed(true)}
+                className="min-h-11 flex-1 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-600"
+              >
+                Not now
+              </button>
+            </div>
+          </div>
+        )}
 
         <RiderContact rider={order.rider} />
 

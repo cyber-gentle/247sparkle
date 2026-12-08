@@ -5,6 +5,9 @@ const db = vi.hoisted(() => ({
   order: {
     findUnique: vi.fn(),
   },
+  savedAddress: {
+    findFirst: vi.fn(),
+  },
 }));
 
 vi.mock('@/lib/db', () => ({ default: db }));
@@ -41,6 +44,7 @@ function orderRecord(overrides: Record<string, unknown> = {}) {
     scheduledTime: null,
     items: [],
     customer: {
+      id: 'customer-1',
       userId: 'customer-user',
       user: { fullName: 'Ada Okonkwo', email: 'ada@test', phone: '09012345678' },
     },
@@ -62,6 +66,8 @@ function orderRecord(overrides: Record<string, unknown> = {}) {
 describe('GET /api/orders/[id] (order detail payload)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // By default the customer has not saved this pickup address.
+    db.savedAddress.findFirst.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -88,6 +94,37 @@ describe('GET /api/orders/[id] (order detail payload)', () => {
     expect(data.order).not.toHaveProperty('partner');
     expect(JSON.stringify(data.order)).not.toContain('OUT_FOR_DELIVERY');
     expect(JSON.stringify(data.order)).not.toContain('7.2081');
+  });
+
+  it('tells the order page whether the pickup address is already saved', async () => {
+    db.order.findUnique.mockResolvedValue(orderRecord());
+    db.savedAddress.findFirst.mockResolvedValue({
+      id: 'addr-1',
+      label: 'Home',
+      address: '12 Upu Road, Otukpo',
+    });
+
+    const response = await getOrderDetails(customerRequest(), routeParams());
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.order.addressSaved).toBe(true);
+    expect(data.order.savedAddressLabel).toBe('Home');
+    expect(db.savedAddress.findFirst).toHaveBeenCalledWith({
+      where: { customerId: 'customer-1', address: '12 Upu Road, Otukpo' },
+    });
+  });
+
+  it('marks an unsaved pickup address as not saved so the customer is asked once', async () => {
+    db.order.findUnique.mockResolvedValue(orderRecord());
+    db.savedAddress.findFirst.mockResolvedValue(null);
+
+    const response = await getOrderDetails(customerRequest(), routeParams());
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.order.addressSaved).toBe(false);
+    expect(data.order.savedAddressLabel).toBeNull();
   });
 
   it('returns no rider contact when none is assigned', async () => {

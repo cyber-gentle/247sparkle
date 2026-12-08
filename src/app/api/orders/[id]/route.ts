@@ -93,6 +93,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     // Customers receive a deliberately limited response; staff roles retain
     // operational data below. The payment reference is needed for callback verification.
     if (userRole === 'CUSTOMER') {
+      // The order page offers to keep the pickup address. That offer is only
+      // made when the customer has not already saved this exact address —
+      // they should never be asked twice for the same thing.
+      const savedAddress = order.pickupAddress
+        ? await prisma.savedAddress.findFirst({
+            where: { customerId: order.customer.id, address: order.pickupAddress },
+          })
+        : null;
+
       return NextResponse.json(
         {
           order: {
@@ -107,6 +116,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             pickupOption: order.pickupOption,
             pickupAddress: order.pickupAddress,
             deliveryAddress: order.deliveryAddress,
+            addressSaved: Boolean(savedAddress),
+            savedAddressLabel: savedAddress?.label ?? null,
             scheduledDate: order.scheduledDate,
             scheduledTime: order.scheduledTime,
             rider: order.rider

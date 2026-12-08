@@ -28,6 +28,19 @@ can be reverted as a unit.
 - 270 commits, all authored and committed by `cyber-gentle <info.abdavid@gmail.com>`, no trailers.
 - `tsc --noEmit` clean and 374/374 tests pass on `main`.
 
+## CI
+
+`main` is green: both `Continuous Integration` jobs (Verify release baseline,
+Integration tests) pass on `da6ca88`.
+
+Two tests previously asserted behaviour that security fixes deliberately
+changed, and are now pinned to the intended behaviour:
+
+- the customer order list is an allowlist and must not return `customerId` or
+  `totalKobo` — asserted absent, not merely asserted present
+- sessions are role-scoped (`auth_token_customer`), and the shared `auth_token`
+  cookie must stay unset
+
 ## Database
 
 All migrations through `20261208_partner_response_expiry` are applied to the
