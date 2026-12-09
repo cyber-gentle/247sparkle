@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { nairaToKobo } from '@/lib/money';
+import { hasPricingActiveColumn } from '@/lib/pricing-columns';
 
 const pricingUpdatesSchema = z.object({
   updates: z
@@ -28,8 +29,11 @@ const pricingUpdatesSchema = z.object({
 export async function GET(request: NextRequest) {
   try {
     const includeInactive = request.nextUrl.searchParams.get('all') === 'true';
+    // Until the isActive migration has run, every price is available — the
+    // alternative is a 500 on the public price list, which is far worse.
+    const canRetire = await hasPricingActiveColumn();
     const pricing = await prisma.pricing.findMany({
-      where: includeInactive ? undefined : { isActive: true },
+      where: includeInactive || !canRetire ? undefined : { isActive: true },
       orderBy: [{ serviceType: 'asc' }, { itemName: 'asc' }],
     });
     return NextResponse.json({ pricing }, { status: 200 });
@@ -48,6 +52,16 @@ export async function PUT(request: NextRequest) {
 
   try {
     const { updates } = pricingUpdatesSchema.parse(await request.json());
+    const canRetire = await hasPricingActiveColumn();
+    if (!canRetire && updates.some((u) => u.isActive !== undefined)) {
+      return NextResponse.json(
+        {
+          error:
+            'Retiring a price is unavailable until the database migration runs. Prices can still be updated.',
+        },
+        { status: 409 }
+      );
+    }
 
     // Update each pricing
     const updatedPricing = await Promise.all(
@@ -57,7 +71,7 @@ export async function PUT(request: NextRequest) {
           data: {
             unitPrice: update.unitPrice,
             unitPriceKobo: nairaToKobo(update.unitPrice),
-            ...(update.isActive === undefined ? {} : { isActive: update.isActive }),
+            ...(update.isActive === undefined || !canRetire ? {} : { isActive: update.isActive }),
           },
         });
       })

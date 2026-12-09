@@ -5,6 +5,7 @@ const db = vi.hoisted(() => ({
   pricing: { findMany: vi.fn(), update: vi.fn(), findFirst: vi.fn() },
   order: { create: vi.fn() },
   auditLog: { create: vi.fn() },
+  $queryRaw: vi.fn(),
 }));
 
 vi.mock('@/lib/db', () => ({ default: db }));
@@ -14,6 +15,7 @@ vi.mock('@/lib/api-auth', () => ({
     .mockResolvedValue({ ok: true, session: { userId: 'admin-1', role: 'ADMIN' } }),
 }));
 
+import { resetPricingColumnCache } from '@/lib/pricing-columns';
 import { GET, PUT } from '@/app/api/pricing/route';
 
 function putRequest(body: unknown) {
@@ -27,6 +29,9 @@ function putRequest(body: unknown) {
 describe('retired prices', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetPricingColumnCache();
+    // These tests are about behaviour once the column exists.
+    db.$queryRaw.mockResolvedValue([{ present: true }]);
     db.pricing.findMany.mockResolvedValue([]);
     db.pricing.update.mockImplementation(async ({ where, data }) => ({ id: where.id, ...data }));
   });
@@ -71,5 +76,40 @@ describe('retired prices', () => {
 
     expect(response.status).toBe(400);
     expect(db.pricing.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('before the isActive migration has run', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetPricingColumnCache();
+    db.$queryRaw.mockResolvedValue([{ present: false }]);
+    db.pricing.findMany.mockResolvedValue([]);
+    db.pricing.update.mockImplementation(async ({ where, data }) => ({ id: where.id, ...data }));
+  });
+
+  it('still serves the price list instead of failing with a 500', async () => {
+    const response = await GET(new NextRequest('http://localhost/api/pricing'));
+
+    expect(response.status).toBe(200);
+    // No isActive filter, because the column it would filter on is absent.
+    expect(db.pricing.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: undefined }));
+  });
+
+  it('refuses to retire a price, and says why, rather than erroring obscurely', async () => {
+    const response = await PUT(
+      putRequest({ updates: [{ id: 'p1', unitPrice: 2500, isActive: false }] })
+    );
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error).toMatch(/migration/i);
+    expect(db.pricing.update).not.toHaveBeenCalled();
+  });
+
+  it('still allows a plain price change', async () => {
+    const response = await PUT(putRequest({ updates: [{ id: 'p1', unitPrice: 2500 }] }));
+
+    expect(response.status).toBe(200);
+    expect(db.pricing.update).toHaveBeenCalled();
   });
 });
