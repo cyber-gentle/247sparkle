@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { z } from 'zod';
 import { reconcileOpenBatches, runEndOfDayPayouts } from '@/lib/partner-payouts';
 
 export const runtime = 'nodejs';
@@ -24,6 +25,15 @@ function authorizedCron(request: NextRequest): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+const runSchema = z.object({
+  // Optional: settle a specific UTC day instead of tonight. Matches the admin
+  // endpoint so a bad run can be re-settled without moving the clock.
+  day: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+});
+
 export async function POST(request: NextRequest) {
   const isCron = authorizedCron(request);
   const role = request.headers.get('x-user-role');
@@ -33,9 +43,14 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const body = await request.json().catch(() => ({}));
+    const { day } = runSchema.parse(body ?? {});
+    // Noon UTC keeps the requested date clear of any boundary rounding.
+    const runDate = day ? new Date(`${day}T12:00:00Z`) : new Date();
+
     // Settle anything still in flight before starting a new run.
     const reconciliation = await reconcileOpenBatches();
-    const { batchDate, result } = await runEndOfDayPayouts(new Date(), null);
+    const { batchDate, result } = await runEndOfDayPayouts(runDate, null);
 
     return NextResponse.json(
       {
@@ -46,6 +61,9 @@ export async function POST(request: NextRequest) {
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
+    if (error instanceof z.ZodError) {
+      return NextResponse.json({ error: 'Invalid day — expected YYYY-MM-DD' }, { status: 400 });
+    }
     console.error('End-of-day payout run error:', error);
     return NextResponse.json({ error: 'Payout run failed' }, { status: 500 });
   }
