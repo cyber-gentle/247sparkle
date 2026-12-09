@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { checkReadiness } from '@/lib/health';
+import { emailHealth, getEmailFromAddress, parseFromAddress } from '@/lib/email';
 import { logger } from '@/lib/logger';
 
 const noStoreHeaders = {
@@ -17,7 +18,13 @@ export async function GET() {
     {
       status: readiness.ready ? 'ready' : 'not_ready',
       service: '247Sparkle',
-      checks: readiness.checks,
+      checks: {
+        ...readiness.checks,
+        // Which provider will actually send, and the address it will send as.
+        // No key material: the sender address is already public in every email.
+        emailProvider: emailHealth().provider,
+        emailFrom: parseFromAddress(getEmailFromAddress()).email,
+      },
       timestamp: new Date().toISOString(),
     },
     { status: readiness.ready ? 200 : 503, headers: noStoreHeaders }
