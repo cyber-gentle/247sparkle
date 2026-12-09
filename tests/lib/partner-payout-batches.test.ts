@@ -281,8 +281,8 @@ describe('end-of-day partner payout batches', () => {
   });
 });
 
-describe('stranded orders are caught up, not lost', () => {
-  it('includes completed orders from days before the run date', async () => {
+describe('the payout window covers every day up to the run date', () => {
+  it('has no lower bound, so earlier days stay in range', async () => {
     db.partnerPayoutBatch.findUnique.mockResolvedValue(null);
     db.commission.findMany.mockResolvedValue([{ id: 'c1', amountKobo: 1000 }]);
     db.partnerPayoutBatch.create.mockImplementation(async ({ data }) => batch(data));
@@ -290,14 +290,14 @@ describe('stranded orders are caught up, not lost', () => {
     await buildPartnerBatch('partner-1', DAY);
 
     const where = db.commission.findMany.mock.calls[0][0].where;
-    // The window is "completed before the end of DAY", with no lower bound —
-    // so an order completed last month that no run ever picked up is still
-    // payable today. A lower bound here is what stranded money before.
+    // The window is "completed before the end of DAY", with no lower bound.
+    // This was already true before nextDayStart(); the test exists so a lower
+    // bound can never be added silently.
     expect(where.order.updatedAt.gte).toBeUndefined();
     expect(where.order.updatedAt.lt).toEqual(new Date('2026-12-08T00:00:00Z'));
   });
 
-  it('finds partners whose only work is from an earlier, missed day', async () => {
+  it('selects a partner whose only work is from an earlier day', async () => {
     db.commission.findMany.mockResolvedValueOnce([{ partnerId: 'partner-1' }]);
     db.partnerPayoutBatch.findUnique.mockResolvedValue(null);
     db.commission.findMany.mockResolvedValueOnce([{ id: 'c1', amountKobo: 1000 }]);
@@ -314,14 +314,15 @@ describe('stranded orders are caught up, not lost', () => {
 
     const { result } = await runEndOfDayPayouts(DAY, 'admin-1');
 
-    // The partner-selection query must have the same open-ended window: a
-    // partner owed money from a missed day has to appear at all.
+    // The partner-selection query must use the same open-ended window.
     const where = db.commission.findMany.mock.calls[0][0].where;
     expect(where.order.updatedAt.lt).toEqual(new Date('2026-12-08T00:00:00Z'));
     expect(result.created).toBe(1);
   });
 
   it('computes the window end from the day being settled', () => {
+    // nextDayStart() is a readability rename: batchDate + 24h already meant
+    // exactly this. Asserted so the two can never drift apart.
     expect(nextDayStart(new Date('2026-12-07T17:00:00Z')).toISOString()).toBe(
       '2026-12-08T00:00:00.000Z'
     );
@@ -360,6 +361,31 @@ describe('POST /api/cron/partner-payouts', () => {
     const response = await POST(cronRequest({ 'x-cron-secret': SECRET }));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ created: 0, paid: 0 });
+  });
+
+  it('settles a specific day when one is given, for re-running a bad night', async () => {
+    const { POST } = await import('@/app/api/cron/partner-payouts/route');
+    const response = await POST(
+      new NextRequest('http://localhost/api/cron/partner-payouts', {
+        method: 'POST',
+        headers: { 'x-cron-secret': SECRET, 'content-type': 'application/json' },
+        body: JSON.stringify({ day: '2026-12-08' }),
+      })
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ batchDate: '2026-12-08' });
+  });
+
+  it('rejects a malformed day instead of silently settling tonight', async () => {
+    const { POST } = await import('@/app/api/cron/partner-payouts/route');
+    const response = await POST(
+      new NextRequest('http://localhost/api/cron/partner-payouts', {
+        method: 'POST',
+        headers: { 'x-cron-secret': SECRET, 'content-type': 'application/json' },
+        body: JSON.stringify({ day: '8th December' }),
+      })
+    );
+    expect(response.status).toBe(400);
   });
 
   it('accepts an admin session without the secret', async () => {

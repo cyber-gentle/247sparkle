@@ -18,6 +18,11 @@ on:
   schedule:
     - cron: '5 * * * *'
   workflow_dispatch:
+    inputs:
+      payout_day:
+        description: 'Force a payout run for this UTC day (YYYY-MM-DD). Blank = tonight.'
+        required: false
+        type: string
 
 env:
   BASE_URL: https://two47sparkle.onrender.com
@@ -36,19 +41,39 @@ jobs:
       # Decide, in UTC, whether tonight's payout run is due. 22 = the last
       # hourly tick that is still the same day in Lagos (UTC+1), so partners
       # are paid just before midnight local time rather than at 00:05.
+      #
+      # A manual dispatch forces the run and may name a day. That is the
+      # missing ability that made today's investigation harder than it needed
+      # to be: there was no way to settle a specific day, so a bad run could
+      # only be re-run against "now".
       - name: Is the payout run due?
         id: due
         run: |
-          echo "hour=$(date -u +%H)" >> "$GITHUB_OUTPUT"
-          if [ "$(date -u +%H)" = "22" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "day=${{ inputs.payout_day }}" >> "$GITHUB_OUTPUT"
+          elif [ "$(date -u +%H)" = "22" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "day=" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "day=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: POST /api/cron/partner-payouts (end of day)
-        if: steps.due.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.due.outputs.run == 'true'
         run: |
-          curl -fsS --retry 3 --retry-all-errors --max-time 300 -X POST \
-            -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
-            "$BASE_URL/api/cron/partner-payouts"
+          # The admin and cron endpoints accept an optional day, so a specific
+          # day can be re-settled instead of only "now".
+          DAY="${{ steps.due.outputs.day }}"
+          if [ -n "$DAY" ]; then
+            curl -fsS --retry 3 --retry-all-errors --max-time 300 -X POST \
+              -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+              -H "content-type: application/json" \
+              -d "{\"day\":\"$DAY\"}" \
+              "$BASE_URL/api/cron/partner-payouts"
+          else
+            curl -fsS --retry 3 --retry-all-errors --max-time 300 -X POST \
+              -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
+              "$BASE_URL/api/cron/partner-payouts"
+          fi
