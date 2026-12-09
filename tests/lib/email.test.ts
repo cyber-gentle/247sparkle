@@ -4,7 +4,13 @@ vi.mock('@/lib/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { emailHealth, parseFromAddress, sendEmail, type EmailMessage } from '@/lib/email';
+import {
+  brevoEnvNames,
+  emailHealth,
+  parseFromAddress,
+  sendEmail,
+  type EmailMessage,
+} from '@/lib/email';
 
 const message: EmailMessage = {
   to: 'customer@example.com',
@@ -200,5 +206,32 @@ describe('provider key reporting', () => {
     // Whitespace-only is not a key. This is the silent fallback to Resend.
     expect(health.provider).toBe('resend');
     expect(health.config.brevoKeyPresent).toBe(false);
+  });
+});
+
+describe('brevoEnvNames', () => {
+  it('reports variable names, quoted, and never their values', () => {
+    process.env.BREVO_API_KEY = 'xkeysib-do-not-leak-this';
+    process.env.BREVO_WEBHOOK_SECRET = 'also-do-not-leak';
+
+    const result = brevoEnvNames();
+
+    expect(result.exact).toBe(true);
+    expect(result.names).toContain('"BREVO_API_KEY"');
+    expect(JSON.stringify(result)).not.toContain('do-not-leak');
+
+    delete process.env.BREVO_WEBHOOK_SECRET;
+  });
+
+  it('makes a whitespace-padded name visible instead of silently missing', () => {
+    delete process.env.BREVO_API_KEY;
+    process.env['BREVO_API_KEY '] = 'xkeysib-test';
+
+    const result = brevoEnvNames();
+
+    expect(result.exact).toBe(false);
+    expect(result.names).toContain('"BREVO_API_KEY "');
+
+    delete process.env['BREVO_API_KEY '];
   });
 });

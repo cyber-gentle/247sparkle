@@ -102,6 +102,21 @@ export function emailHealth(): {
   return { status: 'ok', provider, config };
 }
 
+/**
+ * The names of environment variables that mention Brevo, so a misnamed or
+ * whitespace-padded variable can be told apart from a missing one.
+ *
+ * Names only, JSON-quoted so a trailing space is visible. Values are never
+ * included — this is safe to expose on a public readiness endpoint.
+ */
+export function brevoEnvNames(): { names: string[]; exact: boolean } {
+  const names = Object.keys(process.env).filter((key) => /brevo/i.test(key));
+  return {
+    names: names.map((name) => JSON.stringify(name)).sort(),
+    exact: names.includes('BREVO_API_KEY'),
+  };
+}
+
 async function sendViaBrevo(message: EmailMessage): Promise<EmailResult> {
   const sender = parseFromAddress(getEmailFromAddress());
 

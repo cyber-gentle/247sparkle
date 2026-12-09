@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { checkReadiness } from '@/lib/health';
-import { emailHealth, getEmailFromAddress, parseFromAddress } from '@/lib/email';
+import { brevoEnvNames, emailHealth, getEmailFromAddress, parseFromAddress } from '@/lib/email';
 import { logger } from '@/lib/logger';
 
 const noStoreHeaders = {
@@ -27,6 +27,9 @@ export async function GET() {
         // Did the keys reach the process at all? A missing Brevo key silently
         // falls back to Resend and looks identical from outside.
         emailKeys: emailHealth().config,
+        // Names only, quoted so stray whitespace shows. A misnamed variable
+        // looks exactly like a missing one from the outside.
+        brevoEnv: brevoEnvNames(),
       },
       timestamp: new Date().toISOString(),
     },
