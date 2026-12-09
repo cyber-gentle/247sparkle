@@ -24,6 +24,9 @@ export async function GET() {
         // No key material: the sender address is already public in every email.
         emailProvider: emailHealth().provider,
         emailFrom: parseFromAddress(getEmailFromAddress()).email,
+        // Did the keys reach the process at all? A missing Brevo key silently
+        // falls back to Resend and looks identical from outside.
+        emailKeys: emailHealth().config,
       },
       timestamp: new Date().toISOString(),
     },

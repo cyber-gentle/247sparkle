@@ -57,7 +57,11 @@ describe('provider selection', () => {
     process.env.RESEND_API_KEY = 're-test';
     process.env.EMAIL_FROM = '247Sparkle <verified@gmail.com>';
 
-    expect(emailHealth()).toEqual({ status: 'ok', provider: 'brevo' });
+    expect(emailHealth()).toEqual({
+      status: 'ok',
+      provider: 'brevo',
+      config: { brevoKeyPresent: true, resendKeyPresent: true, sandbox: false },
+    });
 
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 201 }));
     vi.stubGlobal('fetch', fetchMock);
@@ -73,7 +77,11 @@ describe('provider selection', () => {
   it('falls back to Resend when only that key exists', async () => {
     process.env.RESEND_API_KEY = 're-test';
 
-    expect(emailHealth()).toEqual({ status: 'ok', provider: 'resend' });
+    expect(emailHealth()).toEqual({
+      status: 'ok',
+      provider: 'resend',
+      config: { brevoKeyPresent: false, resendKeyPresent: true, sandbox: false },
+    });
 
     const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
@@ -89,7 +97,11 @@ describe('provider selection', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(emailHealth()).toEqual({ status: 'unconfigured', provider: 'none' });
+    expect(emailHealth()).toEqual({
+      status: 'unconfigured',
+      provider: 'none',
+      config: { brevoKeyPresent: false, resendKeyPresent: false, sandbox: false },
+    });
     expect(await sendEmail(message)).toEqual({
       delivered: false,
       provider: 'none',
@@ -158,5 +170,35 @@ describe('Brevo request shape', () => {
 
     expect(result).toEqual({ delivered: false, provider: 'brevo', reason: 'NETWORK_ERROR' });
     vi.unstubAllGlobals();
+  });
+});
+
+describe('provider key reporting', () => {
+  it('reports which keys reached the process without leaking their values', () => {
+    process.env.BREVO_API_KEY = 'xkeysib-super-secret-value';
+    process.env.RESEND_API_KEY = 're-another-secret-value';
+    process.env.EMAIL_FROM = '247Sparkle <verified@gmail.com>';
+
+    const health = emailHealth();
+
+    expect(health.config).toEqual({
+      brevoKeyPresent: true,
+      resendKeyPresent: true,
+      sandbox: false,
+    });
+    const serialized = JSON.stringify(health);
+    expect(serialized).not.toContain('super-secret');
+    expect(serialized).not.toContain('another-secret');
+  });
+
+  it('catches the case that looks identical from outside: Brevo key missing', () => {
+    process.env.BREVO_API_KEY = '   ';
+    process.env.RESEND_API_KEY = 're-test';
+
+    const health = emailHealth();
+
+    // Whitespace-only is not a key. This is the silent fallback to Resend.
+    expect(health.provider).toBe('resend');
+    expect(health.config.brevoKeyPresent).toBe(false);
   });
 });

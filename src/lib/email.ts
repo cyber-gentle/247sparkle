@@ -43,6 +43,27 @@ function hasResend(): boolean {
 }
 
 /**
+ * Which provider environment variables the running process can actually see.
+ *
+ * When a send fails, the first question is always "did the key reach the app
+ * at all?" — a missing Brevo key silently falls back to Resend, which looks
+ * identical from the outside. This reports presence only (booleans), never
+ * any part of a key's value, so it is safe to expose on the readiness
+ * endpoint of a public service.
+ */
+export function emailProviderConfig(): {
+  brevoKeyPresent: boolean;
+  resendKeyPresent: boolean;
+  sandbox: boolean;
+} {
+  return {
+    brevoKeyPresent: hasBrevo(),
+    resendKeyPresent: hasResend(),
+    sandbox: isEmailSandboxed(),
+  };
+}
+
+/**
  * Email is optional infrastructure: the platform must stay fully functional
  * (order flow, payments, dashboards) even when no provider is wired up yet.
  *
@@ -70,12 +91,15 @@ export function isEmailSandboxed(): boolean {
 export function emailHealth(): {
   status: 'ok' | 'sandbox' | 'unconfigured';
   provider: EmailProvider;
+  /** Presence (never the value) of each provider key the process can see. */
+  config: ReturnType<typeof emailProviderConfig>;
 } {
   const provider: EmailProvider = hasBrevo() ? 'brevo' : hasResend() ? 'resend' : 'none';
-  if (provider === 'none') return { status: 'unconfigured', provider };
+  const config = emailProviderConfig();
+  if (provider === 'none') return { status: 'unconfigured', provider, config };
   // 'sandbox' = configured, but only the account owner can receive mail.
-  if (isEmailSandboxed()) return { status: 'sandbox', provider };
-  return { status: 'ok', provider };
+  if (isEmailSandboxed()) return { status: 'sandbox', provider, config };
+  return { status: 'ok', provider, config };
 }
 
 async function sendViaBrevo(message: EmailMessage): Promise<EmailResult> {
