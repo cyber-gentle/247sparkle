@@ -12,7 +12,7 @@ type Quotation = {
   phone: string;
   email: string;
   message: string;
-  status: 'new' | 'responded' | 'converted';
+  status: 'NEW' | 'RESPONDED' | 'CONVERTED';
   createdAt: string;
 };
 
@@ -123,14 +123,14 @@ export default function AdminQuotationsPage() {
                       <td className="py-3 pr-4 max-w-xs text-slate-700">{q.message}</td>
                       <td className="py-3 pr-4">
                         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold capitalize">
-                          {q.status}
+                          {q.status.charAt(0) + q.status.slice(1).toLowerCase()}
                         </span>
                       </td>
                       <td className="py-3">
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            onClick={() => updateStatus(q.id, 'responded')}
+                            onClick={() => updateStatus(q.id, 'RESPONDED')}
                             disabled={busyId === q.id}
                             className="rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 disabled:opacity-50"
                           >
@@ -138,7 +138,7 @@ export default function AdminQuotationsPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => updateStatus(q.id, 'converted')}
+                            onClick={() => updateStatus(q.id, 'CONVERTED')}
                             disabled={busyId === q.id}
                             className="rounded-lg bg-[#1A0A5E] px-2 py-1 text-xs font-semibold text-white disabled:opacity-50"
                           >

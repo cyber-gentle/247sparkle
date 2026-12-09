@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@/lib/db';
+import { DEFAULT_QUOTATION_STATUS } from '@/lib/quotation-status';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 
 const contactSchema = z.object({
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
         email: validated.email,
         phone: validated.phone,
         message: validated.message,
-        status: 'NEW',
+        status: DEFAULT_QUOTATION_STATUS,
       },
     });
 
