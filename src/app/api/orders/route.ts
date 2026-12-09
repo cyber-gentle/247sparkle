@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@/lib/db';
+import { hasPricingActiveColumn } from '@/lib/pricing-columns';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { koboToNaira, nairaToKobo } from '@/lib/money';
@@ -85,8 +86,13 @@ export async function POST(request: NextRequest) {
       const itemNames = validatedData.items.map((i) => i.itemName);
       const pricingRows = await prisma.pricing.findMany({
         // A retired item is not orderable: it must not be priced, even if a
-        // stale page still offers it.
-        where: { serviceType: 'LAUNDRY', itemName: { in: itemNames }, isActive: true },
+        // stale page still offers it. Guarded because the column arrives with
+        // a migration, and code must not break ordering when it has not run.
+        where: {
+          serviceType: 'LAUNDRY',
+          itemName: { in: itemNames },
+          ...((await hasPricingActiveColumn()) ? { isActive: true } : {}),
+        },
       });
       const pricingMap = new Map(pricingRows.map((p) => [p.itemName, p]));
 
@@ -115,7 +121,7 @@ export async function POST(request: NextRequest) {
         where: {
           serviceType: 'FUMIGATION',
           itemName: validatedData.propertyType,
-          isActive: true,
+          ...((await hasPricingActiveColumn()) ? { isActive: true } : {}),
         },
       });
 
