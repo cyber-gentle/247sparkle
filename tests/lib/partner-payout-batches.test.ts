@@ -37,6 +37,7 @@ vi.mock('@/lib/paystack', () => ({
 import {
   buildPartnerBatch,
   businessDay,
+  nextDayStart,
   reconcileOpenBatches,
   runEndOfDayPayouts,
   sendPartnerBatch,
@@ -276,6 +277,57 @@ describe('end-of-day partner payout batches', () => {
     );
     expect(businessDay(new Date('2026-12-08T00:01:00Z')).toISOString()).toBe(
       '2026-12-08T00:00:00.000Z'
+    );
+  });
+});
+
+describe('stranded orders are caught up, not lost', () => {
+  it('includes completed orders from days before the run date', async () => {
+    db.partnerPayoutBatch.findUnique.mockResolvedValue(null);
+    db.commission.findMany.mockResolvedValue([{ id: 'c1', amountKobo: 1000 }]);
+    db.partnerPayoutBatch.create.mockImplementation(async ({ data }) => batch(data));
+
+    await buildPartnerBatch('partner-1', DAY);
+
+    const where = db.commission.findMany.mock.calls[0][0].where;
+    // The window is "completed before the end of DAY", with no lower bound —
+    // so an order completed last month that no run ever picked up is still
+    // payable today. A lower bound here is what stranded money before.
+    expect(where.order.updatedAt.gte).toBeUndefined();
+    expect(where.order.updatedAt.lt).toEqual(new Date('2026-12-08T00:00:00Z'));
+  });
+
+  it('finds partners whose only work is from an earlier, missed day', async () => {
+    db.commission.findMany.mockResolvedValueOnce([{ partnerId: 'partner-1' }]);
+    db.partnerPayoutBatch.findUnique.mockResolvedValue(null);
+    db.commission.findMany.mockResolvedValueOnce([{ id: 'c1', amountKobo: 1000 }]);
+    db.partnerPayoutBatch.create.mockImplementation(async ({ data }) => batch(data));
+    db.partnerPayoutBatch.update.mockResolvedValue(batch({ status: 'PROCESSING' }));
+    paystack.createTransferRecipient.mockResolvedValue({
+      status: true,
+      data: { recipient_code: 'RCP_1' },
+    });
+    paystack.initiateTransfer.mockResolvedValue({
+      status: true,
+      data: { reference: 'ref', transfer_code: 'TRF_1', status: 'pending' },
+    });
+
+    const { result } = await runEndOfDayPayouts(DAY, 'admin-1');
+
+    // The partner-selection query must have the same open-ended window: a
+    // partner owed money from a missed day has to appear at all.
+    const where = db.commission.findMany.mock.calls[0][0].where;
+    expect(where.order.updatedAt.lt).toEqual(new Date('2026-12-08T00:00:00Z'));
+    expect(result.created).toBe(1);
+  });
+
+  it('computes the window end from the day being settled', () => {
+    expect(nextDayStart(new Date('2026-12-07T17:00:00Z')).toISOString()).toBe(
+      '2026-12-08T00:00:00.000Z'
+    );
+    // Settling a past day must not reach forward into later days.
+    expect(nextDayStart(new Date('2026-09-22T00:00:00Z')).toISOString()).toBe(
+      '2026-09-23T00:00:00.000Z'
     );
   });
 });
