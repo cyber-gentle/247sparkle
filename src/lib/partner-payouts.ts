@@ -263,6 +263,15 @@ export function businessDay(date: Date): Date {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
+/**
+ * Start of the day after `day` (UTC). Everything completed strictly before
+ * this instant belongs to `day` or earlier.
+ */
+export function nextDayStart(day: Date): Date {
+  const start = businessDay(day);
+  return new Date(start.getTime() + 24 * 60 * 60 * 1000);
+}
+
 export type BatchRunResult = {
   created: number;
   paid: number;
@@ -285,10 +294,11 @@ export async function buildPartnerBatch(partnerId: string, day: Date, actorUserI
   });
   if (existing) return existing;
 
-  // Completed orders for this partner that have no batch yet. Only orders
-  // completed on or before the end of the day being settled are included, so a
-  // late completion rolls into the next day's batch rather than being paid early.
-  const dayEnd = new Date(batchDate.getTime() + 24 * 60 * 60 * 1000);
+  // Completed orders for this partner that have no batch yet, whose completion
+  // date is on or before the end of the day being settled. A late completion
+  // rolls into the next day's batch rather than being paid early, and an order
+  // stranded by a missed run is still in range the next day.
+  const dayEnd = nextDayStart(batchDate);
   const pending = await prisma.commission.findMany({
     where: {
       partnerId,
@@ -490,12 +500,18 @@ export async function settlePartnerBatch(
 export async function runEndOfDayPayouts(day = new Date(), actorUserId?: string | null) {
   const batchDate = businessDay(day);
 
+  // Every unpaid completed order whose completion date is on or before the
+  // day being settled. Selecting by *date* rather than "updated before the end
+  // of today" is what makes an order that slipped past a previous run get
+  // picked up by the next one. Under the old window a day that was missed
+  // never came back into range, so its commissions were stranded: the money
+  // was owed and no run would ever pay it.
   const partnersWithWork = await prisma.commission.findMany({
     where: {
       partnerId: { not: null },
       status: 'PENDING',
       batchId: null,
-      order: { status: 'COMPLETED', updatedAt: { lt: new Date(batchDate.getTime() + 86_400_000) } },
+      order: { status: 'COMPLETED', updatedAt: { lt: nextDayStart(batchDate) } },
     },
     select: { partnerId: true },
     distinct: ['partnerId'],

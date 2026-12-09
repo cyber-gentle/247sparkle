@@ -1,31 +1,54 @@
 name: Partner crons
 
+# One schedule only, so the workflow never triggers itself twice for two
+# different jobs. The job then decides whether the payout run is due.
+#
+# Why not two `cron:` entries: GitHub treats each entry as its own workflow
+# run, and on 2026-12-09 both fired at the same moment, so the `responses`
+# job took the run and `payouts` was skipped — a whole day with no payout run.
+# With a single hourly tick nothing can be crowded out.
+#
+# GitHub's scheduler is best-effort and does drift (the payout fire once
+# landed at 07:25 instead of 23:00), so "is it the end of the day?" is
+# answered by `date -u +%H` in the runner rather than trusted to the cron.
+# A late or duplicate payout run is harmless: the endpoint is idempotent per
+# partner per day. A missed day is caught up by the date rule in
+# runEndOfDayPayouts.
 on:
   schedule:
-    - cron: '0 23 * * *'
-    - cron: '*/10 * * * *'
+    - cron: '5 * * * *'
   workflow_dispatch:
 
 env:
   BASE_URL: https://two47sparkle.onrender.com
 
 jobs:
-  responses:
-    if: github.event.schedule == '*/10 * * * *' || github.event_name == 'workflow_dispatch'
+  tick:
     runs-on: ubuntu-latest
     steps:
+      # Every hour: answer partner offers before the deadline (idempotent).
       - name: POST /api/cron/partner-responses
         run: |
-          curl -fsS -X POST \
+          curl -fsS --retry 3 --retry-all-errors --max-time 120 -X POST \
             -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
             "$BASE_URL/api/cron/partner-responses"
 
-  payouts:
-    if: github.event.schedule == '0 23 * * *' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    steps:
-      - name: POST /api/cron/partner-payouts
+      # Decide, in UTC, whether tonight's payout run is due. 22 = the last
+      # hourly tick that is still the same day in Lagos (UTC+1), so partners
+      # are paid just before midnight local time rather than at 00:05.
+      - name: Is the payout run due?
+        id: due
         run: |
-          curl -fsS -X POST \
+          echo "hour=$(date -u +%H)" >> "$GITHUB_OUTPUT"
+          if [ "$(date -u +%H)" = "22" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: POST /api/cron/partner-payouts (end of day)
+        if: steps.due.outputs.run == 'true' || github.event_name == 'workflow_dispatch'
+        run: |
+          curl -fsS --retry 3 --retry-all-errors --max-time 300 -X POST \
             -H "x-cron-secret: ${{ secrets.CRON_SECRET }}" \
             "$BASE_URL/api/cron/partner-payouts"
