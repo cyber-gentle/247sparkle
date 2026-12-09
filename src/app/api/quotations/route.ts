@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { DEFAULT_QUOTATION_STATUS } from '@/lib/quotation-status';
+import { sendLeadAlert } from '@/lib/lead-alerts';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 
 // Values are stored lowercase to match the public contact form options and
@@ -74,6 +75,20 @@ export async function POST(request: NextRequest) {
         message: data.message,
         status: DEFAULT_QUOTATION_STATUS,
       },
+    });
+
+    // Saved first, announced second. A failed alert must not lose the lead
+    // or fail the request the customer made.
+    await sendLeadAlert({
+      kind: 'quotation',
+      name: data.contactName,
+      businessName: data.businessName,
+      email: data.email,
+      phone: data.phone,
+      service: data.serviceType,
+      address: data.address,
+      message: data.message,
+      reference: quotation.id,
     });
 
     return NextResponse.json({ quotation }, { status: 201 });

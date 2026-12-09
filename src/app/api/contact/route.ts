@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '@/lib/db';
 import { DEFAULT_QUOTATION_STATUS } from '@/lib/quotation-status';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
+import { sendLeadAlert } from '@/lib/lead-alerts';
 
 const contactSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100),
@@ -52,6 +53,17 @@ export async function POST(request: NextRequest) {
           phone: validated.phone,
         }),
       },
+    });
+
+    // The lead is saved. Tell the team, but never let the alert fail the
+    // customer's request — sendLeadAlert logs its own outcome.
+    await sendLeadAlert({
+      kind: 'contact',
+      name: validated.name,
+      email: validated.email,
+      phone: validated.phone,
+      message: validated.message,
+      reference: quotation.id,
     });
 
     return NextResponse.json(
