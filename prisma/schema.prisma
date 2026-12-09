@@ -264,10 +264,16 @@ model Pricing {
   unitPrice     Float
   unitPriceKobo Int     @default(0)
   description   String?
+  // Retire a price without deleting it. Deleting would orphan the price that
+  // past orders were charged, so a discontinued item is deactivated instead:
+  // it leaves the public list and stops accepting new orders, while every
+  // historical order keeps the row it was priced with.
+  isActive      Boolean @default(true)
 
   updatedAt DateTime @updatedAt
 
   @@unique([serviceType, itemName])
+  @@index([serviceType, isActive])
   @@map("pricing")
 }
 
