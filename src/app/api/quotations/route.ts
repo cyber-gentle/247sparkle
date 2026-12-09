@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
+import { DEFAULT_QUOTATION_STATUS } from '@/lib/quotation-status';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 
 // Values are stored lowercase to match the public contact form options and
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
         phone: data.phone,
         email: data.email,
         message: data.message,
-        status: 'NEW',
+        status: DEFAULT_QUOTATION_STATUS,
       },
     });
 
