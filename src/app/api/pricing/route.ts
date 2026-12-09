@@ -10,17 +10,28 @@ const pricingUpdatesSchema = z.object({
       z.object({
         id: z.string().min(1),
         unitPrice: z.number().finite().positive(),
+        // Omit to leave a price as it is; send it to retire or revive an item.
+        isActive: z.boolean().optional(),
       })
     )
     .min(1),
 });
 
 /**
- * GET /api/pricing - Get all pricing
+ * GET /api/pricing - public price list.
+ *
+ * Only active items. A retired item stops appearing here and stops being
+ * orderable, while the row itself survives for past orders. `?all=true`
+ * (admin) returns everything, including retired items, so they can be
+ * revived.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const pricing = await prisma.pricing.findMany();
+    const includeInactive = request.nextUrl.searchParams.get('all') === 'true';
+    const pricing = await prisma.pricing.findMany({
+      where: includeInactive ? undefined : { isActive: true },
+      orderBy: [{ serviceType: 'asc' }, { itemName: 'asc' }],
+    });
     return NextResponse.json({ pricing }, { status: 200 });
   } catch (error: any) {
     console.error('Get pricing error:', error);
@@ -46,6 +57,7 @@ export async function PUT(request: NextRequest) {
           data: {
             unitPrice: update.unitPrice,
             unitPriceKobo: nairaToKobo(update.unitPrice),
+            ...(update.isActive === undefined ? {} : { isActive: update.isActive }),
           },
         });
       })
