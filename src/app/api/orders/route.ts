@@ -84,7 +84,9 @@ export async function POST(request: NextRequest) {
       // Fetch all pricing rows in one query, then look up in memory (avoids N+1).
       const itemNames = validatedData.items.map((i) => i.itemName);
       const pricingRows = await prisma.pricing.findMany({
-        where: { serviceType: 'LAUNDRY', itemName: { in: itemNames } },
+        // A retired item is not orderable: it must not be priced, even if a
+        // stale page still offers it.
+        where: { serviceType: 'LAUNDRY', itemName: { in: itemNames }, isActive: true },
       });
       const pricingMap = new Map(pricingRows.map((p) => [p.itemName, p]));
 
@@ -113,6 +115,7 @@ export async function POST(request: NextRequest) {
         where: {
           serviceType: 'FUMIGATION',
           itemName: validatedData.propertyType,
+          isActive: true,
         },
       });
 
