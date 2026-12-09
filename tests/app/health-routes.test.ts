@@ -86,6 +86,11 @@ describe('readiness reports whether email can be delivered', () => {
     process.env.RESEND_API_KEY = 're_test_key';
     expect(emailHealth()).toEqual({ status: 'ok', provider: 'resend' });
 
+    // Sandbox mode: configured, but only the account owner can receive mail.
+    process.env.EMAIL_SANDBOX = 'true';
+    expect(emailHealth()).toEqual({ status: 'sandbox', provider: 'resend' });
+
+    delete process.env.EMAIL_SANDBOX;
     if (previous === undefined) delete process.env.RESEND_API_KEY;
     else process.env.RESEND_API_KEY = previous;
   });

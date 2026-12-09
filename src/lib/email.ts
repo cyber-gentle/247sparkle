@@ -32,13 +32,28 @@ export function isEmailConfigured(): boolean {
 }
 
 /**
+ * Until the sending domain is verified in Resend, a key is not enough: the
+ * provider accepts mail only for the address that owns the account. Everything
+ * else is refused at send time, which is why this has to be visible.
+ *
+ * `EMAIL_SANDBOX` is set to 'true' while that is the case.
+ */
+export function isEmailSandboxed(): boolean {
+  return process.env.EMAIL_SANDBOX?.trim().toLowerCase() === 'true';
+}
+
+/**
  * What a health check needs to know about outbound email, without sending
  * anything or leaking the key.
  */
-export function emailHealth(): { status: 'ok' | 'unconfigured'; provider: EmailProvider } {
-  return isEmailConfigured()
-    ? { status: 'ok', provider: 'resend' }
-    : { status: 'unconfigured', provider: 'none' };
+export function emailHealth(): {
+  status: 'ok' | 'sandbox' | 'unconfigured';
+  provider: EmailProvider;
+} {
+  if (!isEmailConfigured()) return { status: 'unconfigured', provider: 'none' };
+  // 'sandbox' = configured, but only the account owner can receive mail.
+  if (isEmailSandboxed()) return { status: 'sandbox', provider: 'resend' };
+  return { status: 'ok', provider: 'resend' };
 }
 
 export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
@@ -66,6 +81,16 @@ export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
 
     if (!response.ok) {
       const detail = await response.text();
+      if (isEmailSandboxed()) {
+        // The expected failure while the domain is unverified: Resend refuses
+        // any recipient except the account owner. Log it once, plainly, rather
+        // than as an unexplained provider error.
+        logger.warn('email_refused_sandbox', {
+          subject: message.subject,
+          detail: detail.slice(0, 200),
+        });
+        return { delivered: false, provider: 'resend', reason: 'EMAIL_SANDBOXED' };
+      }
       // A configured provider that refuses a message is a real fault: a
       // customer is being told something was sent when it was not.
       logger.error('email_send_failed', {

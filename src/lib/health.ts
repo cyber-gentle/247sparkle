@@ -8,7 +8,7 @@ export type ReadinessResult = {
     // Email does not make the service unready — orders and payments work
     // without it — but it must be visible. Unconfigured email means customers
     // get no password resets and no order updates.
-    email: 'ok' | 'unconfigured';
+    email: 'ok' | 'sandbox' | 'unconfigured';
   };
 };
 
