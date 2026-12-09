@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
+import { DEFAULT_QUOTATION_STATUS } from '@/lib/quotation-status';
 import { requireRole } from '@/lib/api-auth';
 
 export async function GET(request: NextRequest) {
@@ -75,7 +76,7 @@ export async function GET(request: NextRequest) {
         take: 5,
       }),
       prisma.quotation.findMany({
-        where: { status: 'NEW' },
+        where: { status: DEFAULT_QUOTATION_STATUS },
         orderBy: { createdAt: 'desc' },
         take: 5,
       }),

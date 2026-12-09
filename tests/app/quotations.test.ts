@@ -144,18 +144,48 @@ describe('admin quotation handlers', () => {
     expect(db.quotation.update).not.toHaveBeenCalled();
   });
 
-  it('updates the status and stamps respondedAt for non-new statuses', async () => {
-    db.quotation.update.mockResolvedValue({ id: 'q1', status: 'responded' });
+  it('stores the same casing that creation writes', async () => {
+    // The bug this pins down: creation wrote 'NEW' while this endpoint only
+    // accepted lowercase values, so no quotation could ever leave NEW.
+    db.quotation.update.mockResolvedValue({ id: 'q1', status: 'RESPONDED' });
 
     const response = await updateQuotation(
-      jsonRequest('/api/quotations/q1', 'PUT', { status: 'responded' }),
+      jsonRequest('/api/quotations/q1', 'PUT', { status: 'RESPONDED' }),
       { params: Promise.resolve({ id: 'q1' }) }
     );
 
     expect(response.status).toBe(200);
     expect(db.quotation.update).toHaveBeenCalledWith({
       where: { id: 'q1' },
-      data: expect.objectContaining({ status: 'responded', respondedAt: expect.any(Date) }),
+      data: expect.objectContaining({ status: 'RESPONDED', respondedAt: expect.any(Date) }),
+    });
+  });
+
+  it('accepts a lowercase status from a client and normalises it', async () => {
+    db.quotation.update.mockResolvedValue({ id: 'q1', status: 'CONVERTED' });
+
+    const response = await updateQuotation(
+      jsonRequest('/api/quotations/q1', 'PUT', { status: 'converted' }),
+      { params: Promise.resolve({ id: 'q1' }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(db.quotation.update).toHaveBeenCalledWith({
+      where: { id: 'q1' },
+      data: expect.objectContaining({ status: 'CONVERTED' }),
+    });
+  });
+
+  it('clears respondedAt when a quotation is put back to NEW', async () => {
+    db.quotation.update.mockResolvedValue({ id: 'q1', status: 'NEW' });
+
+    await updateQuotation(jsonRequest('/api/quotations/q1', 'PUT', { status: 'NEW' }), {
+      params: Promise.resolve({ id: 'q1' }),
+    });
+
+    expect(db.quotation.update).toHaveBeenCalledWith({
+      where: { id: 'q1' },
+      data: expect.objectContaining({ status: 'NEW', respondedAt: null }),
     });
   });
 
@@ -179,5 +209,27 @@ describe('admin quotation handlers', () => {
     );
 
     expect(response.status).toBe(404);
+  });
+});
+
+describe('quotation status contract', () => {
+  it('creation and update agree on the canonical casing', async () => {
+    const { DEFAULT_QUOTATION_STATUS, QUOTATION_STATUSES } = await import('@/lib/quotation-status');
+
+    expect(QUOTATION_STATUSES).toContain(DEFAULT_QUOTATION_STATUS);
+    // Creation must produce a value the update endpoint accepts unchanged.
+    const { parseQuotationStatus } = await import('@/lib/quotation-status');
+    expect(parseQuotationStatus(DEFAULT_QUOTATION_STATUS)).toBe(DEFAULT_QUOTATION_STATUS);
+  });
+
+  it('normalises any casing and rejects nonsense', async () => {
+    const { parseQuotationStatus } = await import('@/lib/quotation-status');
+
+    expect(parseQuotationStatus('new')).toBe('NEW');
+    expect(parseQuotationStatus(' Responded ')).toBe('RESPONDED');
+    expect(parseQuotationStatus('CONVERTED')).toBe('CONVERTED');
+    expect(parseQuotationStatus('deleted')).toBeNull();
+    expect(parseQuotationStatus(42)).toBeNull();
+    expect(parseQuotationStatus(undefined)).toBeNull();
   });
 });
