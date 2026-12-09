@@ -31,6 +31,16 @@ export function isEmailConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY?.trim());
 }
 
+/**
+ * What a health check needs to know about outbound email, without sending
+ * anything or leaking the key.
+ */
+export function emailHealth(): { status: 'ok' | 'unconfigured'; provider: EmailProvider } {
+  return isEmailConfigured()
+    ? { status: 'ok', provider: 'resend' }
+    : { status: 'unconfigured', provider: 'none' };
+}
+
 export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
   if (!isEmailConfigured()) {
     // Never log the recipient address; keep operational logs PII-free.
@@ -56,6 +66,8 @@ export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
 
     if (!response.ok) {
       const detail = await response.text();
+      // A configured provider that refuses a message is a real fault: a
+      // customer is being told something was sent when it was not.
       logger.error('email_send_failed', {
         status: response.status,
         detail: detail.slice(0, 300),

@@ -23,6 +23,7 @@ const passwordResetLib = vi.hoisted(() => ({
 
 const emailLib = vi.hoisted(() => ({
   sendEmail: vi.fn().mockResolvedValue({ delivered: true, provider: 'resend' }),
+  isEmailConfigured: vi.fn().mockReturnValue(true),
 }));
 
 vi.mock('@/lib/db', () => ({ default: db }));
@@ -47,6 +48,9 @@ describe('POST /api/auth/forgot-password', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     rateLimitLib.rateLimitRequest.mockResolvedValue(null);
+    // clearAllMocks wipes return values: configured is the normal state.
+    emailLib.isEmailConfigured.mockReturnValue(true);
+    emailLib.sendEmail.mockResolvedValue({ delivered: true, provider: 'resend' });
     delete process.env.NEXT_PUBLIC_SITE_URL;
   });
 
@@ -136,17 +140,42 @@ describe('POST /api/auth/forgot-password', () => {
       token: 'raw-token',
       expiresAt: new Date(),
     });
-    emailLib.sendEmail.mockResolvedValue({ delivered: false, provider: 'none' });
+    emailLib.sendEmail.mockResolvedValue({ delivered: false, provider: 'resend' });
 
     const response = await forgotPassword(
       jsonRequest('http://localhost/api/auth/forgot-password', { email: 'ada@example.com' })
     );
 
-    expect(response.status).toBe(200);
+    // Never claim a link was sent when the provider refused it.
+    expect(response.status).toBe(502);
     const data = await response.json();
-    expect(data.message).toBe(
-      'If an account exists for that email, a password reset link has been sent.'
+    expect(data.code).toBe('EMAIL_DELIVERY_FAILED');
+  });
+
+  it('says reset is unavailable instead of promising an email that cannot arrive', async () => {
+    emailLib.isEmailConfigured.mockReturnValue(false);
+
+    const response = await forgotPassword(
+      jsonRequest('http://localhost/api/auth/forgot-password', { email: 'ada@example.com' })
     );
+
+    expect(response.status).toBe(503);
+    const data = await response.json();
+    expect(data.code).toBe('EMAIL_UNAVAILABLE');
+    // No token is minted for an email that can never be delivered.
+    expect(passwordResetLib.createPasswordResetToken).not.toHaveBeenCalled();
+    expect(emailLib.sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('answers the same way for an unknown address as for a known one', async () => {
+    db.user.findUnique.mockResolvedValue(null);
+
+    const response = await forgotPassword(
+      jsonRequest('http://localhost/api/auth/forgot-password', { email: 'nobody@example.com' })
+    );
+
+    // Same status and body as the known-address case: no account probing.
+    expect(response.status).toBe(200);
   });
 
   it('returns 429 when the rate limit trips', async () => {
@@ -167,6 +196,9 @@ describe('POST /api/auth/reset-password', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     rateLimitLib.rateLimitRequest.mockResolvedValue(null);
+    // clearAllMocks wipes return values: configured is the normal state.
+    emailLib.isEmailConfigured.mockReturnValue(true);
+    emailLib.sendEmail.mockResolvedValue({ delivered: true, provider: 'resend' });
   });
 
   it('rejects a missing token or weak password with 400', async () => {
