@@ -1,0 +1,86 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>247Sparkle — favicon</title>
+<link rel="icon" href="favicon.ico">
+<style>
+  :root{color-scheme:light dark}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+       background:#f5f6f8;color:#14151a;padding:26px;line-height:1.45}
+  h1{font-size:19px;font-weight:800;letter-spacing:-.02em;margin-bottom:3px}
+  .sub{font-size:12.5px;color:#6b6f7a;margin-bottom:22px}
+  h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a8e99;
+     margin:24px 0 10px;font-weight:800}
+  .card{background:#fff;border:1px solid #e4e6ec;border-radius:14px;padding:16px}
+  .strip{display:flex;gap:10px;flex-wrap:wrap}
+  .sw{display:flex;align-items:center;gap:8px;border-radius:10px;padding:9px 13px;font-size:12.5px}
+  .sw img{width:16px;height:16px;display:block}
+  .light{background:#fff;border:1px solid #e2e4ea;color:#3a3d45}
+  .dark{background:#1e1f24;border:1px solid #2c2d34;color:#c6c9d2}
+  .mid{background:#f0f1f4;border:1px solid #dcdee5;color:#3a3d45}
+  table{border-collapse:collapse;width:100%;font-size:12.5px}
+  td,th{padding:8px 6px;text-align:left;border-bottom:1px solid #eceef3}
+  th{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:#8a8e99}
+  td img{vertical-align:middle;display:block}
+  .mono{font-variant-numeric:tabular-nums;color:#5a5e69}
+  .big{display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap;margin-top:6px}
+  .big figure{text-align:center}
+  .big img{display:block;border:1px solid #e4e6ec;border-radius:9px}
+  .big figcaption{font-size:11px;color:#8a8e99;margin-top:5px}
+  .note{background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:13px 15px;
+        font-size:12.5px;color:#63450a;margin-top:20px}
+  code{background:#eef0f4;border-radius:4px;padding:1px 5px;font-size:12px}
+  .hero{display:flex;align-items:center;gap:11px;margin-bottom:4px}
+  .hero img{width:40px;height:40px}
+</style></head>
+<body>
+
+<div class="hero">
+  <img src="favicon.ico" alt="247Sparkle icon">
+  <div>
+    <h1>247Sparkle favicon</h1>
+    <div class="sub" style="margin:0">local dev server · port 3000 · trimmed logo, rounded corners</div>
+  </div>
+</div>
+
+<h2>The problem with previews</h2>
+<div class="card">
+  <p style="font-size:13px">
+    A favicon is drawn by the <b>browser's own tab bar</b> — outside the page. This preview runs
+    inside a sandboxed iframe with no chrome, so <b>no favicon can ever appear here</b>, in any
+    design. The images below are the icon rendered at real size, which is what the tab shows.
+  </p>
+</div>
+
+<h2>16px — how it looks in a tab strip</h2>
+<div class="strip">
+  <div class="sw light"><img src="favicon.ico"><span>white tab</span></div>
+  <div class="sw mid"><img src="favicon.ico"><span>grey tab</span></div>
+  <div class="sw dark"><img src="favicon.ico"><span>dark tab</span></div>
+</div>
+
+<h2>Every size the browser can pick</h2>
+<div class="card">
+<table>
+  <tr><th>Size</th><th>Icon</th><th>Where it is used</th></tr>
+  <tr><td class="mono">16×16</td><td><img src="favicon.ico" width="16" height="16"></td><td>browser tab</td></tr>
+  <tr><td class="mono">24×24</td><td><img src="favicon.ico" width="24" height="24"></td><td>task switcher</td></tr>
+  <tr><td class="mono">32×32</td><td><img src="favicon.ico" width="32" height="32"></td><td>bookmarks, retina tabs</td></tr>
+  <tr><td class="mono">48×48</td><td><img src="favicon.ico" width="48" height="48"></td><td>Windows taskbar, site shortcuts</td></tr>
+  <tr><td class="mono">64×64</td><td><img src="favicon.ico" width="64" height="64"></td><td>high-DPI tabs</td></tr>
+</table>
+</div>
+
+<h2>Large sizes</h2>
+<div class="big">
+  <figure><img src="icon-192.png" width="96" height="96"><figcaption>192 · Android</figcaption></figure>
+  <figure><img src="icon-512.png" width="96" height="96"><figcaption>512 · splash</figcaption></figure>
+  <figure><img src="apple-icon.png" width="96" height="96"><figcaption>180 · iOS</figcaption></figure>
+</div>
+
+<div class="note">
+  <b>To see it in a real tab:</b> open the dev preview in a full browser tab (not the embedded
+  panel). The icon shows next to the page title. If you still see the old logo, hard-refresh —
+  browsers cache favicons aggressively.
+</div>
+
+</body></html>
