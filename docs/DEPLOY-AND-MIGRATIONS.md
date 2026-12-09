@@ -11,9 +11,12 @@ a column the database did not have.
 
 ## The two facts that made it possible
 
-1. **Merging to `main` does not deploy.** The Render service is on a free
-   instance and appears to be deployed manually, not from GitHub. A merge is
-   not evidence that anything is live.
+1. **A merge can go live without any migration running.** The live build
+   contained #40 (its `?all=true` branch was running, confirmed by observing a
+   `500` on that path before the column existed) while the database did not
+   contain #40's column. Whatever deploys this service, it deploys code and
+   not schema. Treat "deployed" and "migrated" as two separate events with no
+   ordering guarantee.
 2. **Prisma migrations are not applied automatically.** The production
    database has no `_prisma_migrations` table at all, so no Prisma migration
    has ever been applied there. The `releaseCommand` in `render.yaml`
@@ -36,7 +39,7 @@ a column the database did not have.
 |---|---|
 | `orders.partnerResponseDueAt`, `partnerAcceptedAt`, `partnerRejectReason` | yes |
 | `partner_payout_batches.amountKobo`, `failureReason` | yes |
-| `pricing.isActive` + index | yes — applied manually 2026-12-09 |
+| `pricing.isActive` + index | yes — applied by hand 2026-12-09 to end the outage |
 | quotation status casing normalisation | unverifiable (table empty) |
 
 So schema changes *do* reach that database — just not via the release command.
