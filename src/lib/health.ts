@@ -1,9 +1,14 @@
 import prisma from '@/lib/db';
+import { emailHealth } from '@/lib/email';
 
 export type ReadinessResult = {
   ready: boolean;
   checks: {
     database: 'ok' | 'failed';
+    // Email does not make the service unready — orders and payments work
+    // without it — but it must be visible. Unconfigured email means customers
+    // get no password resets and no order updates.
+    email: 'ok' | 'unconfigured';
   };
 };
 
@@ -21,8 +26,14 @@ export async function checkReadiness(): Promise<ReadinessResult> {
         );
       }),
     ]);
-    return { ready: true, checks: { database: 'ok' } };
+    return {
+      ready: true,
+      checks: { database: 'ok', email: emailHealth().status },
+    };
   } catch {
-    return { ready: false, checks: { database: 'failed' } };
+    return {
+      ready: false,
+      checks: { database: 'failed', email: emailHealth().status },
+    };
   }
 }

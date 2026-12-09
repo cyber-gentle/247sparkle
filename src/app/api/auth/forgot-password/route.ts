@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@/lib/db';
-import { sendEmail } from '@/lib/email';
+import { isEmailConfigured, sendEmail } from '@/lib/email';
 import { createPasswordResetToken, PASSWORD_RESET_TTL_MINUTES } from '@/lib/password-reset';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 
@@ -30,6 +30,21 @@ export async function POST(request: NextRequest) {
     }
     const validatedData = forgotPasswordSchema.parse(body);
 
+    // With no email provider configured the link below can never arrive, so
+    // say so instead of promising a message that will not exist. The wording
+    // stays identical whether or not the account exists, so the endpoint still
+    // cannot be used to probe which addresses are registered.
+    if (!isEmailConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            'Password reset by email is temporarily unavailable. Please contact support so we can help you regain access.',
+          code: 'EMAIL_UNAVAILABLE',
+        },
+        { status: 503 }
+      );
+    }
+
     const user = await prisma.user.findUnique({
       where: { email: validatedData.email },
     });
@@ -40,7 +55,7 @@ export async function POST(request: NextRequest) {
       const resetLink = buildResetLink(request.nextUrl.origin, token);
       const minutes = String(PASSWORD_RESET_TTL_MINUTES);
 
-      await sendEmail({
+      const delivery = await sendEmail({
         to: user.email,
         subject: 'Reset your 247Sparkle password',
         text: [
@@ -66,6 +81,19 @@ export async function POST(request: NextRequest) {
           </p>
         `,
       });
+
+      if (!delivery.delivered) {
+        // The provider is configured but refused or timed out. Never claim a
+        // link was sent when it was not.
+        return NextResponse.json(
+          {
+            error:
+              'We could not send the reset email just now. Please try again in a few minutes or contact support.',
+            code: 'EMAIL_DELIVERY_FAILED',
+          },
+          { status: 502 }
+        );
+      }
     }
 
     return NextResponse.json({ message: GENERIC_SUCCESS_MESSAGE }, { status: 200 });
