@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { uploadImageBuffer } from '@/lib/cloudinary';
+import { detectImageMime } from '@/lib/image-bytes';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
@@ -16,28 +17,6 @@ const ALLOWED_FOLDERS = new Set([
   '247sparkle/partners/nin',
   '247sparkle/customers',
 ]);
-
-function hasValidImageMagicBytes(buffer: Buffer): boolean {
-  if (buffer.length < 12) return false;
-  // JPEG: FF D8 FF
-  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return true;
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
-  if (
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47 &&
-    buffer[4] === 0x0d &&
-    buffer[5] === 0x0a &&
-    buffer[6] === 0x1a &&
-    buffer[7] === 0x0a
-  )
-    return true;
-  // WebP: "RIFF" .... "WEBP"
-  if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP')
-    return true;
-  return false;
-}
 
 export async function POST(request: NextRequest) {
   const limited = await rateLimitRequest(request, 'upload', RATE_LIMIT_POLICIES.upload);
@@ -85,7 +64,8 @@ export async function POST(request: NextRequest) {
 
     // The declared MIME type is client-controlled; verify the actual content
     // so random binaries can't be stored in the image bucket.
-    if (!hasValidImageMagicBytes(buffer)) {
+    const detectedMime = detectImageMime(buffer);
+    if (!detectedMime) {
       return NextResponse.json(
         { error: 'File content is not a valid JPEG, PNG, or WebP image.' },
         { status: 400 }
@@ -98,6 +78,8 @@ export async function POST(request: NextRequest) {
       height: 400,
       crop: 'fill',
       gravity: 'face',
+      // The bytes decide this, not the request.
+      contentType: detectedMime,
     });
 
     return NextResponse.json({

@@ -31,6 +31,8 @@ export interface UploadOptions {
   height?: number;
   crop?: string;
   gravity?: string;
+  /** Real media type of the buffer, when known (image/jpeg, image/png, image/webp). */
+  contentType?: string;
 }
 
 export interface UploadResult {
@@ -73,6 +75,10 @@ export async function uploadImageBuffer(
       {
         folder: options.folder || '247sparkle/onboarding',
         resource_type: 'image',
+        // Pass the real media type through. Cloudinary trusts this when it
+        // cannot otherwise tell, and a portrait labelled jpeg but containing
+        // png bytes is a silent corruption that only shows up much later.
+        ...(options.contentType ? { format: options.contentType.split('/')[1] } : {}),
         transformation: [
           {
             width: options.width || 400,

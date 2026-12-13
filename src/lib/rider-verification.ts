@@ -1,4 +1,6 @@
 import prisma from '@/lib/db';
+import { uploadImageBuffer } from '@/lib/cloudinary';
+import { decodeImageBase64 } from '@/lib/image-bytes';
 import { logger } from '@/lib/logger';
 import { isDojahConfigured, verifyNinWithSelfie } from '@/lib/dojah';
 
@@ -98,16 +100,18 @@ export async function verifyRiderIdentity(
       )
     : false;
 
-  await record(rider.id, result, attemptsUsedToday + (providerFault ? 0 : 1), outcome.photo);
+  await record(rider.id, result, attemptsUsedToday + (providerFault ? 0 : 1));
+
+  if (result.status === 'VERIFIED' && outcome.photo) {
+    // Awaited so the rider sees their photo immediately, but a failure here
+    // is swallowed inside storeRegistryPhoto and cannot undo the verdict.
+    await storeRegistryPhoto(rider.id, outcome.photo);
+  }
+
   return result;
 }
 
-async function record(
-  riderId: string,
-  result: RiderVerifyResult,
-  attemptsAfter: number,
-  photoBase64?: string
-) {
+async function record(riderId: string, result: RiderVerifyResult, attemptsAfter: number) {
   try {
     await prisma.rider.update({
       where: { id: riderId },
@@ -119,15 +123,56 @@ async function record(
         verificationAttempts: attemptsAfter,
         lastVerificationAt: new Date(),
         ninVerifiedAt: result.status === 'VERIFIED' ? new Date() : null,
-        // The NIMC photo is a better avatar than a selfie, and it is the face
-        // the customer will actually meet at the door.
-        ...(photoBase64 && result.status === 'VERIFIED'
-          ? { facePhotoUrl: `data:image/jpeg;base64,${photoBase64}` }
-          : {}),
       },
     });
   } catch (error) {
     logger.error('rider_verification_write_failed', { riderId, error });
+  }
+}
+
+/**
+ * Store the registry portrait as the rider's avatar.
+ *
+ * Runs after the verdict is already written and can never fail the request: a
+ * storage problem is a missing avatar, not a failed identity check. It also
+ * never costs an attempt — the rider is not asked to verify again because
+ * Cloudinary was briefly unhappy.
+ *
+ * The URL is a pointer to an image, so rider rows stay small. An inline data
+ * URI here would be re-read by every call that loads a rider — including
+ * prisma's include on login — which is what this replaces.
+ */
+async function storeRegistryPhoto(riderId: string, photoBase64: string) {
+  try {
+    const decoded = decodeImageBase64(photoBase64);
+    if (!decoded) {
+      logger.warn('rider_registry_photo_not_an_image', { riderId });
+      return;
+    }
+
+    const uploaded = await uploadImageBuffer(decoded.buffer, {
+      folder: '247sparkle/riders',
+      width: 400,
+      height: 400,
+      crop: 'fill',
+      gravity: 'face',
+      contentType: decoded.mime,
+    });
+
+    // Only a real Cloudinary URL is worth storing. The upload helper falls
+    // back to a data URI in development, which is exactly what this avoids.
+    if (uploaded.simulated || uploaded.url.startsWith('data:')) {
+      logger.info('rider_registry_photo_upload_simulated', { riderId });
+      return;
+    }
+
+    await prisma.rider.update({
+      where: { id: riderId },
+      data: { facePhotoUrl: uploaded.url },
+    });
+    logger.info('rider_registry_photo_stored', { riderId, publicId: uploaded.publicId });
+  } catch (error) {
+    logger.error('rider_registry_photo_store_failed', { riderId, error });
   }
 }
 
