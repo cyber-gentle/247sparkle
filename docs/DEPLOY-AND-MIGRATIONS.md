@@ -35,15 +35,36 @@ a column the database did not have.
 
 ## Migration history: what is actually in the production database
 
-| Change | In DB? |
-|---|---|
-| `orders.partnerResponseDueAt`, `partnerAcceptedAt`, `partnerRejectReason` | yes |
-| `partner_payout_batches.amountKobo`, `failureReason` | yes |
-| `pricing.isActive` + index | yes — applied by hand 2026-12-09 to end the outage |
-| quotation status casing normalisation | unverifiable (table empty) |
+| Change                                                                                         | In DB?                                             |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `orders.partnerResponseDueAt`, `partnerAcceptedAt`, `partnerRejectReason`                      | yes                                                |
+| `partner_payout_batches.amountKobo`, `failureReason`                                           | yes                                                |
+| `pricing.isActive` + index                                                                     | yes — applied by hand 2026-12-09 to end the outage |
+| `20261210_partner_verification` (partners + riders verification columns)                       | yes — applied by hand 2026-12-13                   |
+| `20261211_rider_nin_liveness` (`faceMatchScore`, `verificationAttempts`, `lastVerificationAt`) | yes — applied by hand 2026-12-13                   |
+| quotation status casing normalisation                                                          | unverifiable (table empty)                         |
 
-So schema changes *do* reach that database — just not via the release command.
+So schema changes _do_ reach that database — just not via the release command.
 How they reach it is still unknown and worth finding out.
+
+## Why the verification columns became urgent
+
+`#46` shipped rider NIN + selfie verification, and its routes _read and write_
+those columns. But the damage was wider than the new routes: `prisma.user.findUnique`
+with `include: { rider }` / `include: { partner }` selects **every** column on
+the related model, so the moment the schema knew about `partners.cacNumber`,
+**rider and partner login returned `500`** in production — before anyone
+touched a verification screen. Customers were unaffected (`include` there
+returned rows with only known columns).
+
+Measured directly, not inferred: `POST /api/auth/partner/login` returned
+`500` with `The column 'partners.cacNumber' does not exist in the current
+database`, and both endpoints returned `200` minutes after the DDL was applied.
+
+The lesson is broader than "gate the new query": **adding a column to the
+Prisma schema ships a `SELECT` for it wherever an `include` touches that
+model.** With `prisma db push`-style code deploys, a schema-only merge is
+already a schema-dependent deploy.
 
 ## Open item
 
