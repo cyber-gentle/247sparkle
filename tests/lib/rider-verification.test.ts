@@ -16,7 +16,8 @@ import {
 } from '@/lib/rider-verification';
 
 const NIN = '70123456789';
-const SELFIE = 'x'.repeat(200);
+// A real JPEG payload starts "/9j/"; the guard refuses anything else.
+const SELFIE = '/9j/' + 'x'.repeat(200);
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -225,5 +226,51 @@ describe('admin review of a borderline case', () => {
       where: { id: 'r1' },
       data: expect.objectContaining({ verificationStatus: 'FAILED', ninVerifiedAt: null }),
     });
+  });
+});
+
+describe('selfie payload guard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.DOJAH_APP_ID = 'app';
+    process.env.DOJAH_SECRET_KEY = 'secret';
+    db.rider.update.mockResolvedValue({});
+    db.auditLog.create.mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    delete process.env.DOJAH_APP_ID;
+    delete process.env.DOJAH_SECRET_KEY;
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['a JPEG', '/9j/4AAQSkZJRg=='],
+    ['a JPEG behind a data: prefix', 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='],
+    ['a PNG', 'iVBORw0KGgoAAAANSUhEUg=='],
+    ['a WEBP', 'UklGRhIAAABXRUJQVlA4TAYAAAAA'],
+  ])('accepts %s', async (_label, selfie) => {
+    db.rider.findUnique.mockResolvedValue(rider());
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(ninEntity(90)));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: selfie });
+
+    expect(result.status).toBe('VERIFIED');
+  });
+
+  it.each([
+    ['plain text', 'hello there this is not an image at all'],
+    ['a PDF', 'JVBERi0xLjQKJcOkw7zDtsOfCjIgMCBvYmoK'],
+  ])('refuses %s without spending a paid call', async (_label, selfie) => {
+    db.rider.findUnique.mockResolvedValue(rider());
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: selfie });
+
+    expect(result.status).toBe('FAILED');
+    expect(result.reason).toBe('NO_SELFIE');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

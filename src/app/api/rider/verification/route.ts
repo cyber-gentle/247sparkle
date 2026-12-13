@@ -15,7 +15,11 @@ const submitSchema = z.object({
     .regex(/^\d{11}$/, 'Enter your 11-digit NIN'),
   // Base64 image, with or without a data: prefix. ~8MB of base64 is generous
   // for a phone selfie and bounded so a huge body cannot exhaust memory.
-  selfie: z.string().trim().min(100, 'A selfie is required').max(8_000_000),
+  selfie: z
+    .string({ message: 'Take a live selfie to continue' })
+    .trim()
+    .min(100, 'A selfie is required')
+    .max(8_000_000),
 });
 
 /**
