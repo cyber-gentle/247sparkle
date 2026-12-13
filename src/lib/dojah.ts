@@ -351,7 +351,11 @@ export async function verifyNinWithSelfie(input: {
   if (nin.length !== 11) return { band: 'FAIL', verified: false, reason: 'INVALID_NIN' };
 
   const selfie = stripDataUri(input.selfieBase64);
-  if (!selfie) return { band: 'FAIL', verified: false, reason: 'NO_SELFIE' };
+  // A completed check is billed whatever the outcome, so a payload that is
+  // not visibly an image is refused here rather than paid for. JPEG starts
+  // "/9j/", PNG "iVBOR", WEBP "UklGR".
+  if (!selfie || !/^(\/9j\/|iVBOR|UklGR)/.test(selfie))
+    return { band: 'FAIL', verified: false, reason: 'NO_SELFIE' };
 
   const app = appId();
   const secret = secretKey();
