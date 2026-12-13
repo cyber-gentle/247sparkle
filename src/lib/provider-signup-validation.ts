@@ -67,10 +67,6 @@ export const partnerSignupSchema = z
       .string({ error: 'Owner / Manager photo is required' })
       .trim()
       .min(1, 'Owner / Manager photo is required'),
-    ninPhotoUrl: z
-      .string({ error: 'National Identity Card (NIN) photo is required' })
-      .trim()
-      .min(1, 'National Identity Card (NIN) photo is required'),
     // Used for the CAC registry check. Optional at signup so existing partners
     // and a provider outage never block registration; approval requires it,
     // and the admin can fill it in before verifying.

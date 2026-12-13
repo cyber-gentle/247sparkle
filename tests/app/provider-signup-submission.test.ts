@@ -58,7 +58,6 @@ describe('provider signup submission safeguards', () => {
       phone: '08012345678',
       address: '24 Commercial Avenue, Otukpo',
       ownerPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/owner.jpg',
-      ninPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/nin.jpg',
       openingTime: '08:00',
       closingTime: '18:00',
     };
@@ -136,7 +135,6 @@ describe('provider signup submission safeguards', () => {
       phone: ' ',
       address: ' ',
       ownerPhotoUrl: ' ',
-      ninPhotoUrl: ' ',
       openingTime: '',
       closingTime: '',
       password: '',
@@ -155,7 +153,8 @@ describe('provider signup submission safeguards', () => {
       expect(result.error.issues.map((issue) => issue.message)).toContain(
         'Owner / Manager photo is required'
       );
-      expect(result.error.issues.map((issue) => issue.message)).toContain(
+      // The NIN card is no longer a signup requirement.
+      expect(result.error.issues.map((issue) => issue.message)).not.toContain(
         'National Identity Card (NIN) photo is required'
       );
       expect(result.error.issues.map((issue) => issue.message)).toContain('Password is required');
@@ -171,7 +170,6 @@ describe('provider signup submission safeguards', () => {
         phone: '08012345678',
         address: '1 Main Street, Otukpo',
         ownerPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/owner.jpg',
-        ninPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/nin.jpg',
         openingTime: '08:00',
         closingTime: '17:00',
         password: 'password123',
@@ -200,7 +198,7 @@ describe('provider signup submission safeguards', () => {
     }
   });
 
-  it('accepts valid partner signup with ownerPhotoUrl and ninPhotoUrl', () => {
+  it('accepts valid partner signup with an owner photo and no NIN card', () => {
     const result = partnerSignupRequestSchema.safeParse({
       businessName: 'Sparkle Laundry Hub',
       ownerName: 'Jane Partner',
@@ -208,7 +206,6 @@ describe('provider signup submission safeguards', () => {
       phone: '08012345678',
       address: '24 Commercial Avenue, Otukpo',
       ownerPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/owner.jpg',
-      ninPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/nin.jpg',
       openingTime: '08:00',
       closingTime: '18:00',
       daysOfOpening: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
@@ -221,13 +218,12 @@ describe('provider signup submission safeguards', () => {
       expect(result.data.ownerPhotoUrl).toBe(
         'https://res.cloudinary.com/demo/image/upload/v1/owner.jpg'
       );
-      expect(result.data.ninPhotoUrl).toBe(
-        'https://res.cloudinary.com/demo/image/upload/v1/nin.jpg'
-      );
+      // No NIN card is collected any more — Dojah checks the NIN itself.
+      expect('ninPhotoUrl' in result.data).toBe(false);
     }
   });
 
-  it('rejects partner signup when ownerPhotoUrl or ninPhotoUrl is missing', () => {
+  it('requires the owner photo but no longer the NIN card', () => {
     const base = {
       businessName: 'Sparkle Laundry Hub',
       ownerName: 'Jane Partner',
@@ -241,31 +237,8 @@ describe('provider signup submission safeguards', () => {
       confirmPassword: 'password123',
     };
 
-    const missingBoth = partnerSignupRequestSchema.safeParse(base);
-    expect(missingBoth.success).toBe(false);
-    if (!missingBoth.success) {
-      expect(missingBoth.error.issues.map((i) => i.message)).toContain(
-        'Owner / Manager photo is required'
-      );
-      expect(missingBoth.error.issues.map((i) => i.message)).toContain(
-        'National Identity Card (NIN) photo is required'
-      );
-    }
-
-    const missingNin = partnerSignupRequestSchema.safeParse({
-      ...base,
-      ownerPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/owner.jpg',
-    });
-    expect(missingNin.success).toBe(false);
-    if (!missingNin.success) {
-      expect(missingNin.error.issues.map((i) => i.message)).toContain(
-        'National Identity Card (NIN) photo is required'
-      );
-    }
-
     const missingOwner = partnerSignupRequestSchema.safeParse({
       ...base,
-      ninPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/nin.jpg',
     });
     expect(missingOwner.success).toBe(false);
     if (!missingOwner.success) {
