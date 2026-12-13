@@ -1,0 +1,153 @@
+import prisma from '@/lib/db';
+import { logger } from '@/lib/logger';
+import { isDojahConfigured, verifyNinWithSelfie } from '@/lib/dojah';
+
+/** Retries allowed per UTC day. Each attempt is a paid Dojah call. */
+export const MAX_ATTEMPTS_PER_DAY = 2;
+
+export type RiderVerifyResult = {
+  status: 'VERIFIED' | 'PENDING_REVIEW' | 'FAILED';
+  reason?: string;
+  score?: number;
+  fullName?: string;
+  /** Present when the rider is rate-limited. */
+  retryAfterHours?: number;
+};
+
+function startOfUtcDay(date = new Date()): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+}
+
+/**
+ * Verify a rider: NIN against NIMC, plus a selfie matched to the NIMC photo.
+ *
+ * Outcomes are deliberately three-way. A weak match is not a rejection — it
+ * is a question for a human, because on a cheap phone camera the difference
+ * between 68 and 78 is the lighting, not the person.
+ *
+ * Never throws: a provider fault becomes FAILED with the reason, which the
+ * rider's dashboard can explain.
+ */
+export async function verifyRiderIdentity(
+  userId: string,
+  input: { nin: string; selfieBase64: string }
+): Promise<RiderVerifyResult> {
+  const rider = await prisma.rider.findUnique({
+    where: { userId },
+    select: {
+      id: true,
+      verificationAttempts: true,
+      lastVerificationAt: true,
+      user: { select: { fullName: true } },
+    },
+  });
+  if (!rider) return { status: 'FAILED', reason: 'RIDER_NOT_FOUND' };
+
+  // Rate limit: attempts are money, and a stuck rider mashing the button is
+  // how a wallet empties overnight.
+  const attemptsUsedToday =
+    rider.lastVerificationAt && rider.lastVerificationAt >= startOfUtcDay()
+      ? rider.verificationAttempts
+      : 0;
+  if (attemptsUsedToday >= MAX_ATTEMPTS_PER_DAY) {
+    return {
+      status: 'FAILED',
+      reason: 'TOO_MANY_ATTEMPTS',
+      retryAfterHours: 24,
+    };
+  }
+
+  if (!isDojahConfigured()) {
+    const result: RiderVerifyResult = {
+      status: 'FAILED',
+      reason: 'Verification is not configured. Please contact support.',
+    };
+    await record(rider.id, result, attemptsUsedToday + 1);
+    return result;
+  }
+
+  const outcome = await verifyNinWithSelfie({
+    nin: input.nin,
+    selfieBase64: input.selfieBase64,
+    claimedName: rider.user.fullName,
+  });
+
+  const result: RiderVerifyResult =
+    outcome.band === 'PASS'
+      ? { status: 'VERIFIED', score: outcome.score, fullName: outcome.fullName }
+      : outcome.band === 'REVIEW'
+        ? {
+            status: 'PENDING_REVIEW',
+            reason: outcome.reason,
+            score: outcome.score,
+            fullName: outcome.fullName,
+          }
+        : {
+            status: 'FAILED',
+            reason: outcome.reason,
+            score: outcome.score,
+            fullName: outcome.fullName,
+          };
+
+  await record(rider.id, result, attemptsUsedToday + 1, outcome.photo);
+  return result;
+}
+
+async function record(
+  riderId: string,
+  result: RiderVerifyResult,
+  attemptsAfter: number,
+  photoBase64?: string
+) {
+  try {
+    await prisma.rider.update({
+      where: { id: riderId },
+      data: {
+        verificationStatus: result.status === 'PENDING_REVIEW' ? 'PENDING_REVIEW' : result.status,
+        verificationReason: result.reason ?? null,
+        verifiedName: result.fullName ?? undefined,
+        faceMatchScore: result.score ?? undefined,
+        verificationAttempts: attemptsAfter,
+        lastVerificationAt: new Date(),
+        ninVerifiedAt: result.status === 'VERIFIED' ? new Date() : null,
+        // The NIMC photo is a better avatar than a selfie, and it is the face
+        // the customer will actually meet at the door.
+        ...(photoBase64 && result.status === 'VERIFIED'
+          ? { facePhotoUrl: `data:image/jpeg;base64,${photoBase64}` }
+          : {}),
+      },
+    });
+  } catch (error) {
+    logger.error('rider_verification_write_failed', { riderId, error });
+  }
+}
+
+/** Admin decision on a PENDING_REVIEW case. */
+export async function resolveRiderReview(
+  riderId: string,
+  decision: 'APPROVE' | 'REJECT',
+  adminUserId: string
+) {
+  const status = decision === 'APPROVE' ? 'VERIFIED' : 'FAILED';
+  await prisma.rider.update({
+    where: { id: riderId },
+    data: {
+      verificationStatus: status,
+      verificationReason:
+        decision === 'APPROVE'
+          ? 'Approved after manual review of a borderline face match'
+          : 'Rejected after manual review of a borderline face match',
+      ninVerifiedAt: decision === 'APPROVE' ? new Date() : null,
+    },
+  });
+  await prisma.auditLog.create({
+    data: {
+      action: `RIDER_VERIFICATION_REVIEW_${decision}`,
+      entityType: 'RIDER',
+      entityId: riderId,
+      userId: adminUserId,
+      changes: JSON.stringify({ decision }),
+    },
+  });
+  return { status };
+}
