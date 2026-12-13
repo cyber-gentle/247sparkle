@@ -3,7 +3,6 @@ import { hash } from 'bcryptjs';
 import prisma from '@/lib/db';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { partnerSignupRequestSchema } from '@/lib/provider-signup-validation';
-import { identityPathFromReceipt } from '@/lib/private-identity';
 
 export async function POST(request: NextRequest) {
   const limited = await rateLimitRequest(request, 'auth', RATE_LIMIT_POLICIES.auth);
@@ -23,14 +22,6 @@ export async function POST(request: NextRequest) {
     }
     const validatedData = parsed.data;
 
-    const identityPath = await identityPathFromReceipt(validatedData.ninPhotoUrl);
-    if (!identityPath) {
-      return NextResponse.json(
-        { error: 'Identity upload has expired or is invalid. Please upload it again.' },
-        { status: 400 }
-      );
-    }
-
     // Check if user already exists
     const existingUser = await prisma.user.findUnique({
       where: { email: validatedData.email },
@@ -43,9 +34,8 @@ export async function POST(request: NextRequest) {
     // Hash password
     const passwordHash = await hash(validatedData.password, 12);
 
-    // Create user and partner. The ninPhotoUrl column is guaranteed by the
-    // `20260917_partner_nin_photo` migration — never auto-ALTER the schema
-    // from a request handler.
+    // Identity is verified against CAC/NIMC by Dojah at approval time, so no
+    // NIN card is collected here any more.
     const user = await prisma.user.create({
       data: {
         fullName: validatedData.businessName,
@@ -58,7 +48,6 @@ export async function POST(request: NextRequest) {
             businessName: validatedData.businessName,
             ownerName: validatedData.ownerName,
             ownerPhotoUrl: validatedData.ownerPhotoUrl || null,
-            ninPhotoUrl: identityPath,
             cacNumber: validatedData.cacNumber?.trim() || null,
             address: validatedData.address,
             openingTime: validatedData.openingTime,
