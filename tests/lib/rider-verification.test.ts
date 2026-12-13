@@ -9,6 +9,9 @@ vi.mock('@/lib/db', () => ({ default: db }));
 const logger = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/logger', () => ({ logger }));
 
+const uploadImageBuffer = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/cloudinary', () => ({ uploadImageBuffer }));
+
 import {
   MAX_ATTEMPTS_PER_DAY,
   resetRiderAttempts,
@@ -18,7 +21,9 @@ import {
 
 const NIN = '70123456789';
 // A real JPEG payload starts "/9j/"; the guard refuses anything else.
-const SELFIE = '/9j/' + 'x'.repeat(200);
+const JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAg';
+const SELFIE = JPEG + 'A'.repeat(200);
+const REGISTRY_PHOTO = JPEG + 'B'.repeat(200);
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -133,22 +138,95 @@ describe('rider NIN + selfie verification', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/kyc/nin/verify');
   });
 
-  it('uses the NIMC photo as the avatar once verified', async () => {
+  it('stores the NIMC photo as a Cloudinary URL, not inline bytes', async () => {
     db.rider.findUnique.mockResolvedValue(rider());
     vi.stubGlobal(
       'fetch',
       vi
         .fn()
-        .mockResolvedValue(jsonResponse({ entity: { ...ninEntity(90).entity, image: 'AAAA' } }))
+        .mockResolvedValue(
+          jsonResponse({ entity: { ...ninEntity(90).entity, image: REGISTRY_PHOTO } })
+        )
     );
+    uploadImageBuffer.mockResolvedValue({
+      url: 'https://res.cloudinary.com/demo/image/upload/riders/musa.jpg',
+      publicId: 'riders/musa',
+      simulated: false,
+    });
 
     await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
 
-    expect(db.rider.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ facePhotoUrl: 'data:image/jpeg;base64,AAAA' }),
-      })
+    // The rider row points at an image; it does not contain one.
+    expect(db.rider.update).toHaveBeenLastCalledWith({
+      where: { id: 'r1' },
+      data: { facePhotoUrl: 'https://res.cloudinary.com/demo/image/upload/riders/musa.jpg' },
+    });
+  });
+
+  it('passes the detected media type through to storage', async () => {
+    db.rider.findUnique.mockResolvedValue(rider());
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ entity: { ...ninEntity(90).entity, image: REGISTRY_PHOTO } })
+        )
     );
+    uploadImageBuffer.mockResolvedValue({
+      url: 'https://res.cloudinary.com/demo/x.jpg',
+      publicId: 'x',
+      simulated: false,
+    });
+
+    await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
+
+    expect(uploadImageBuffer).toHaveBeenCalledWith(
+      expect.any(Buffer),
+      expect.objectContaining({ folder: '247sparkle/riders', contentType: 'image/jpeg' })
+    );
+  });
+
+  it('a storage failure leaves the rider verified without an avatar', async () => {
+    db.rider.findUnique.mockResolvedValue(rider());
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ entity: { ...ninEntity(90).entity, image: REGISTRY_PHOTO } })
+        )
+    );
+    uploadImageBuffer.mockRejectedValue(new Error('cloudinary down'));
+
+    const result = await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
+
+    // The identity check stands: a missing avatar is not a failed check.
+    expect(result.status).toBe('VERIFIED');
+    expect(db.rider.update).toHaveBeenCalledTimes(1);
+    expect(logger.error).toHaveBeenCalled();
+  });
+
+  it('never stores the dev data-URI fallback', async () => {
+    db.rider.findUnique.mockResolvedValue(rider());
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ entity: { ...ninEntity(90).entity, image: REGISTRY_PHOTO } })
+        )
+    );
+    uploadImageBuffer.mockResolvedValue({
+      url: 'data:image/jpeg;base64,' + 'C'.repeat(500),
+      publicId: 'simulated_1',
+      simulated: true,
+    });
+
+    await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
+
+    expect(db.rider.update).toHaveBeenCalledTimes(1);
+    expect(db.rider.update.mock.calls[0][0].data).not.toHaveProperty('facePhotoUrl');
   });
 
   it('stops a rider burning the wallet after the daily cap', async () => {
@@ -287,9 +365,12 @@ describe('selfie payload guard', () => {
   });
 
   it.each([
-    ['a JPEG', '/9j/4AAQSkZJRg=='],
-    ['a JPEG behind a data: prefix', 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='],
-    ['a PNG', 'iVBORw0KGgoAAAANSUhEUg=='],
+    ['a JPEG', JPEG],
+    ['a JPEG behind a data: prefix', 'data:image/jpeg;base64,' + JPEG],
+    [
+      'a PNG',
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    ],
     ['a WEBP', 'UklGRhIAAABXRUJQVlA4TAYAAAAA'],
   ])('accepts %s', async (_label, selfie) => {
     db.rider.findUnique.mockResolvedValue(rider());

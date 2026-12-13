@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger';
+import { decodeImageBase64 } from '@/lib/image-bytes';
 
 /**
  * Dojah identity verification.
@@ -350,12 +351,12 @@ export async function verifyNinWithSelfie(input: {
   const nin = input.nin.replace(/\D/g, '');
   if (nin.length !== 11) return { band: 'FAIL', verified: false, reason: 'INVALID_NIN' };
 
-  const selfie = stripDataUri(input.selfieBase64);
   // A completed check is billed whatever the outcome, so a payload that is
-  // not visibly an image is refused here rather than paid for. JPEG starts
-  // "/9j/", PNG "iVBOR", WEBP "UklGR".
-  if (!selfie || !/^(\/9j\/|iVBOR|UklGR)/.test(selfie))
-    return { band: 'FAIL', verified: false, reason: 'NO_SELFIE' };
+  // not actually an image is refused here rather than paid for. Detection is
+  // on the bytes, not the declared type: this accepts JPEG, PNG and WEBP and
+  // nothing else.
+  const decodedSelfie = decodeImageBase64(input.selfieBase64);
+  if (!decodedSelfie) return { band: 'FAIL', verified: false, reason: 'NO_SELFIE' };
 
   const app = appId();
   const secret = secretKey();
@@ -373,7 +374,7 @@ export async function verifyNinWithSelfie(input: {
       },
       body: JSON.stringify({
         nin,
-        selfie_image: selfie,
+        selfie_image: decodedSelfie.buffer.toString('base64'),
         // Below Dojah's 90 default: the banding above is the real decision.
         threshold: LIVENESS_REVIEW_SCORE,
       }),
@@ -468,11 +469,4 @@ export async function verifyNinWithSelfie(input: {
     fullName,
     reason: `Face did not match the NIN photo (${score.toFixed(0)}/100)`,
   };
-}
-
-function stripDataUri(image: string): string | null {
-  const trimmed = image.trim();
-  if (!trimmed) return null;
-  const comma = trimmed.indexOf(',');
-  return trimmed.startsWith('data:') && comma !== -1 ? trimmed.slice(comma + 1) : trimmed;
 }
