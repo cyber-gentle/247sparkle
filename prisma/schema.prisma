@@ -101,6 +101,14 @@ model Rider {
   user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   address          String?
   facePhotoUrl     String?      // Cloudinary URL
+
+  // NIMC identity check with Dojah. Approval is gated on this. The NIN itself
+  // is never stored — only the outcome and the official name.
+  ninVerifiedAt    DateTime?
+  verifiedName     String?      // Official name from NIMC
+  verificationStatus String     @default("UNVERIFIED") // UNVERIFIED | VERIFIED | FAILED
+  verificationReason String?
+
   approvalStatus   String       @default("PENDING") // PENDING | APPROVED | SUSPENDED | REJECTED
   availabilityStatus String     @default("OFF_DUTY") // WORKING | OFF_DUTY
 
@@ -140,6 +148,18 @@ model Partner {
   ownerName        String
   ownerPhotoUrl    String?      // Cloudinary URL
   ninPhotoUrl      String?      // National Identity Card — Cloudinary URL
+
+  // Identity verification with Dojah (CAC + NIMC). Approval is gated on this:
+  // an admin cannot approve a partner whose registry checks have not passed.
+  // The NIN itself is never stored — only the outcome and the official name.
+  cacNumber        String?      // RC / BN number used for the CAC lookup
+  cacCompanyName   String?      // Name exactly as the registry returned it
+  ninVerifiedAt    DateTime?
+  cacVerifiedAt    DateTime?
+  verifiedName     String?      // Official name from NIMC
+  verificationStatus String    @default("UNVERIFIED") // UNVERIFIED | VERIFIED | FAILED
+  verificationReason String?    // Why it failed, in words an admin can act on
+
   address          String
 
   openingTime      String?      // HH:MM format
