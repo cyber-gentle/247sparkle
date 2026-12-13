@@ -294,3 +294,181 @@ export async function verifyPerson(input: {
   logger.info('dojah_nin_verified', {});
   return { verified: true, fullName: officialName };
 }
+
+// ------------------------------------------------- NIN + selfie (one call)
+
+/** Score bands for a selfie-vs-NIN match. Dojah's default is 90, too strict. */
+export const LIVENESS_PASS_SCORE = 75;
+export const LIVENESS_REVIEW_SCORE = 60;
+
+export type NinSelfieEntity = {
+  nin?: string;
+  firstname?: string;
+  first_name?: string;
+  surname?: string;
+  last_name?: string;
+  middle_name?: string;
+  gender?: string;
+  birthdate?: string;
+  date_of_birth?: string;
+  selfie_verification?: { confidence_value?: number; match?: boolean };
+};
+
+export type NinSelfieResult = {
+  /** PASS = good enough to approve. REVIEW = a human should look. FAIL = no. */
+  band: 'PASS' | 'REVIEW' | 'FAIL';
+  verified: boolean;
+  score?: number;
+  reason?: string;
+  fullName?: string;
+  /** Base64 photo from the registry, when Dojah returns one. */
+  photo?: string;
+};
+
+/**
+ * Verify a person by NIN *and* match their selfie against the NIMC photo.
+ *
+ * One call, one charge. Dojah's own threshold defaults to 90 and would fail
+ * honest riders on a cheap phone camera, so it is set to the review floor
+ * here and the three-way decision is made from the score instead:
+ *
+ *   >= 75  PASS    — verified
+ *   60-74  REVIEW  — a human decides, with the score in front of them
+ *   < 60   FAIL    — no
+ *
+ * The band is the difference between a usable system and one that rejects
+ * people for bad lighting.
+ */
+export async function verifyNinWithSelfie(input: {
+  nin: string;
+  selfieBase64: string;
+  claimedName?: string;
+}): Promise<NinSelfieResult> {
+  if (!isDojahConfigured())
+    return { band: 'FAIL', verified: false, reason: 'DOJAH_NOT_CONFIGURED' };
+
+  const nin = input.nin.replace(/\D/g, '');
+  if (nin.length !== 11) return { band: 'FAIL', verified: false, reason: 'INVALID_NIN' };
+
+  const selfie = stripDataUri(input.selfieBase64);
+  if (!selfie) return { band: 'FAIL', verified: false, reason: 'NO_SELFIE' };
+
+  const app = appId();
+  const secret = secretKey();
+  if (!app || !secret) return { band: 'FAIL', verified: false, reason: 'NOT_CONFIGURED' };
+
+  let response: Response;
+  try {
+    response = await fetch(new URL('/api/v1/kyc/nin/verify', baseUrl()), {
+      method: 'POST',
+      headers: {
+        AppId: app,
+        Authorization: secret,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        nin,
+        selfie_image: selfie,
+        // Below Dojah's 90 default: the banding above is the real decision.
+        threshold: LIVENESS_REVIEW_SCORE,
+      }),
+    });
+  } catch (error) {
+    logger.error('dojah_nin_selfie_network_error', { error });
+    return { band: 'FAIL', verified: false, reason: 'NETWORK_ERROR' };
+  }
+
+  if (!response.ok) {
+    const reason =
+      response.status === 401
+        ? 'UNAUTHORIZED'
+        : response.status === 402
+          ? 'WALLET_EMPTY'
+          : response.status === 429
+            ? 'RATE_LIMITED'
+            : `HTTP_${response.status}`;
+    logger.warn('dojah_nin_selfie_refused', { status: response.status, reason });
+    return { band: 'FAIL', verified: false, reason };
+  }
+
+  let entity: NinSelfieEntity | undefined;
+  try {
+    entity = ((await response.json()) as { entity?: NinSelfieEntity }).entity;
+  } catch (error) {
+    logger.error('dojah_nin_selfie_unreadable', { error });
+    return { band: 'FAIL', verified: false, reason: 'UNREADABLE_RESPONSE' };
+  }
+  if (!entity) return { band: 'FAIL', verified: false, reason: 'NO_RECORD' };
+
+  const score = Number(entity.selfie_verification?.confidence_value ?? 0);
+  const fullName = [
+    entity.firstname ?? entity.first_name,
+    entity.middle_name,
+    entity.surname ?? entity.last_name,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+
+  // The selfie matched a face — but is it the right face? A NIN belonging to
+  // someone else passes the face match against ITS OWN photo, so the name on
+  // the record must also line up with the rider's account.
+  if (input.claimedName && fullName && !namesAlign(input.claimedName, fullName)) {
+    return {
+      band: 'FAIL',
+      verified: false,
+      score,
+      fullName,
+      reason: `NAME_MISMATCH: registry says "${fullName}"`,
+      photo:
+        typeof (entity as { image?: string }).image === 'string'
+          ? (entity as { image?: string }).image
+          : undefined,
+    };
+  }
+
+  if (score >= LIVENESS_PASS_SCORE) {
+    logger.info('dojah_nin_selfie_pass', { score });
+    return {
+      band: 'PASS',
+      verified: true,
+      score,
+      fullName,
+      photo:
+        typeof (entity as { image?: string }).image === 'string'
+          ? (entity as { image?: string }).image
+          : undefined,
+    };
+  }
+
+  if (score >= LIVENESS_REVIEW_SCORE) {
+    logger.info('dojah_nin_selfie_review', { score });
+    return {
+      band: 'REVIEW',
+      verified: false,
+      score,
+      fullName,
+      reason: `Borderline face match (${score.toFixed(0)}/100) — needs a human look`,
+      photo:
+        typeof (entity as { image?: string }).image === 'string'
+          ? (entity as { image?: string }).image
+          : undefined,
+    };
+  }
+
+  return {
+    band: 'FAIL',
+    verified: false,
+    score,
+    fullName,
+    reason: `Face did not match the NIN photo (${score.toFixed(0)}/100)`,
+  };
+}
+
+function stripDataUri(image: string): string | null {
+  const trimmed = image.trim();
+  if (!trimmed) return null;
+  const comma = trimmed.indexOf(',');
+  return trimmed.startsWith('data:') && comma !== -1 ? trimmed.slice(comma + 1) : trimmed;
+}

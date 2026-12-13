@@ -103,11 +103,18 @@ model Rider {
   facePhotoUrl     String?      // Cloudinary URL
 
   // NIMC identity check with Dojah. Approval is gated on this. The NIN itself
-  // is never stored — only the outcome and the official name.
+  // is never stored — only the outcome, the official name, and the score.
   ninVerifiedAt    DateTime?
   verifiedName     String?      // Official name from NIMC
-  verificationStatus String     @default("UNVERIFIED") // UNVERIFIED | VERIFIED | FAILED
+  // UNVERIFIED     — never attempted
+  // PENDING_REVIEW — selfie matched weakly (60-74); a human must decide
+  // VERIFIED       — matched at 75+, or an admin approved a review case
+  // FAILED         — did not match, or the registry had no record
+  verificationStatus String     @default("UNVERIFIED")
   verificationReason String?
+  faceMatchScore   Float?       // 0-100 from the NIN selfie check
+  verificationAttempts Int       @default(0)
+  lastVerificationAt DateTime?
 
   approvalStatus   String       @default("PENDING") // PENDING | APPROVED | SUSPENDED | REJECTED
   availabilityStatus String     @default("OFF_DUTY") // WORKING | OFF_DUTY
