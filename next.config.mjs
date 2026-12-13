@@ -35,8 +35,13 @@ const nextConfig = {
             value: 'max-age=63072000; includeSubDomains',
           },
           {
+            // camera=(self): rider identity verification captures a live
+            // selfie via getUserMedia. With camera=() the browser blocks the
+            // camera document-wide and the flow can never run — the header
+            // still restricts the camera to our own origin, never an iframe.
+            // microphone stays off: we never record audio.
             key: 'Permissions-Policy',
-            value: 'camera=(), microphone=(), geolocation=(self)',
+            value: 'camera=(self), microphone=(), geolocation=(self)',
           },
         ],
       },

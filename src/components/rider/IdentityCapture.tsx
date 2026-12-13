@@ -204,15 +204,17 @@ export default function IdentityCapture({
 
   return (
     <div className={compact ? '' : 'rounded-2xl border border-slate-200 bg-white shadow-sm'}>
-      <div className={compact ? '' : 'border-b border-slate-100 p-5'}>
-        <h2 className="flex items-center gap-2 text-lg font-bold text-[#1A0A5E]">
-          <ShieldCheck size={20} /> Verify your identity
-        </h2>
-        <p className="mt-1 text-sm text-slate-600">
-          We check your NIN against the national identity register and match your face to the photo
-          on it. It takes about a minute.
-        </p>
-      </div>
+      {!compact && (
+        <div className="border-b border-slate-100 p-5">
+          <h2 className="flex items-center gap-2 text-lg font-bold text-[#1A0A5E]">
+            <ShieldCheck size={20} /> Verify your identity
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            We check your NIN against the national identity register and match your face to the
+            photo on it. It takes about a minute.
+          </p>
+        </div>
+      )}
 
       <div className={compact ? 'mt-4 space-y-5' : 'space-y-5 p-5'}>
         {/* Step 1 — NIN */}
@@ -242,7 +244,7 @@ export default function IdentityCapture({
             Face the light, remove caps and glasses, and look straight at the camera.
           </p>
 
-          <div className="relative mt-2 aspect-square w-full max-w-xs overflow-hidden rounded-xl border border-slate-300 bg-slate-900">
+          <div className="relative mx-auto mt-3 aspect-square w-full max-w-[19rem] overflow-hidden rounded-full border-4 border-slate-200 bg-slate-900">
             {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
             <video
               ref={videoRef}
@@ -251,6 +253,12 @@ export default function IdentityCapture({
               autoPlay
               className={`h-full w-full object-cover ${cameraState === 'live' ? '' : 'hidden'}`}
             />
+
+            {cameraState === 'live' && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="h-[74%] w-[58%] rounded-[50%] border-2 border-dashed border-white/70" />
+              </div>
+            )}
 
             {selfie && (
               /* eslint-disable-next-line @next/next/no-img-element */
@@ -278,7 +286,7 @@ export default function IdentityCapture({
             )}
           </div>
 
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
             {cameraState !== 'live' && !selfie && (
               <button
                 type="button"
@@ -306,6 +314,12 @@ export default function IdentityCapture({
               >
                 <Camera size={16} /> Capture
               </button>
+            )}
+
+            {cameraState === 'live' && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="h-[74%] w-[58%] rounded-[50%] border-2 border-dashed border-white/70" />
+              </div>
             )}
 
             {selfie && (
@@ -349,12 +363,10 @@ export default function IdentityCapture({
         </button>
 
         <p className="text-[11px] leading-relaxed text-slate-500">
-          We store the outcome of the check and the official photo on your record. We never store
-          the photo you just took. See our{' '}
+          We keep the result and the official photo; the photo you take is not stored.{' '}
           <Link href="/privacy" className="font-semibold text-[#1A0A5E] underline">
-            privacy notice
+            Privacy notice
           </Link>
-          .
         </p>
 
         {/* Outcome */}
