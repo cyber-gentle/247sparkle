@@ -20,6 +20,8 @@ import { toast } from 'sonner';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import LiveBadge from '@/components/ui/LiveBadge';
 import AppLogo from '@/components/ui/AppLogo';
+import IdentityCapture from '@/components/rider/IdentityCapture';
+import VerificationPopup from '@/components/rider/VerificationPopup';
 
 interface Job {
   id: string;
@@ -48,6 +50,8 @@ interface RiderSummary {
   fullName: string;
   approvalStatus: string;
   availabilityStatus: string;
+  verificationStatus?: string;
+  verificationReason?: string | null;
   walletBalance: number;
 }
 
@@ -158,9 +162,15 @@ export default function RiderDashboardPage() {
 
   const isWorking = rider?.availabilityStatus === 'WORKING';
   const isApproved = rider?.approvalStatus === 'APPROVED';
+  const verificationStatus = rider?.verificationStatus ?? 'UNVERIFIED';
+  const isUnderReview = verificationStatus === 'PENDING_REVIEW';
+  // Job lists would be empty and misleading for this rider; the gate panel
+  // above already explains why, so do not show two "no jobs" empty states.
+  const gated = !!rider && (verificationStatus !== 'VERIFIED' || !isApproved);
 
   return (
     <main className="min-h-screen bg-gray-50">
+      <VerificationPopup />
       <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center gap-4">
           <AppLogo size={32} src="/images/logo.jpeg" />
@@ -242,173 +252,225 @@ export default function RiderDashboardPage() {
           ))}
         </div>
 
-        {/* Your in-flight jobs */}
-        <section>
-          <div className="mb-4">
-            <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-              <Briefcase size={20} className="text-[#1A0A5E]" /> Your Jobs
-            </h2>
-            <p className="text-sm text-gray-600 mt-0.5">
-              {isLoading
-                ? 'Loading...'
-                : `${assignedJobs.length} job${assignedJobs.length !== 1 ? 's' : ''} in progress`}
-            </p>
-          </div>
-          {isLoading ? (
-            <div className="flex justify-center items-center py-12">
-              <Loader className="animate-spin text-blue-600" size={32} />
-            </div>
-          ) : assignedJobs.length === 0 ? (
-            <div className="text-center py-8 bg-white rounded-lg border border-gray-200">
-              <AlertCircle className="mx-auto text-gray-400 mb-2" size={32} />
-              <p className="text-gray-600">No active jobs right now</p>
-              <p className="text-gray-500 text-sm">Accept a job below to get started</p>
-            </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {assignedJobs.map((job) => (
-                <div
-                  key={job.id}
-                  className="bg-white rounded-lg border border-gray-200 hover:shadow-lg transition-shadow p-5"
-                >
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-bold text-gray-900">{job.orderNumber}</h3>
-                      <p className="text-sm text-gray-500 mt-0.5">{job.customer.name}</p>
-                    </div>
-                    <span
-                      className={`px-2 py-1 rounded text-xs font-semibold ${
-                        STATUS_COLORS[job.status] ?? 'bg-gray-100 text-gray-800'
-                      }`}
+        {/* Identity gate: the reason there are no jobs is the point, so it
+            replaces the job lists rather than sitting above them. */}
+        {(verificationStatus !== 'VERIFIED' || !isApproved) && rider && (
+          <section className="space-y-4">
+            {!isApproved && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+                <p className="font-bold text-amber-900">
+                  {rider.approvalStatus === 'SUSPENDED'
+                    ? 'Your account is suspended'
+                    : 'Your account is awaiting approval'}
+                </p>
+                <p className="mt-1 text-sm text-amber-800">
+                  {rider.approvalStatus === 'SUSPENDED'
+                    ? 'Contact support to have your account reviewed.'
+                    : 'You can verify your identity now — it is the part that takes longest. An admin still has to approve your account before jobs appear.'}
+                </p>
+              </div>
+            )}
+
+            {verificationStatus === 'UNVERIFIED' && <IdentityCapture />}
+
+            {verificationStatus === 'FAILED' && (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-red-200 bg-red-50 p-5">
+                  <p className="font-bold text-red-900">Your identity check did not pass</p>
+                  <p className="mt-1 text-sm text-red-800">
+                    {rider.verificationReason ?? 'The face did not match the NIN record.'}
+                  </p>
+                </div>
+                <IdentityCapture />
+              </div>
+            )}
+
+            {isUnderReview && <IdentityCapture />}
+
+            {verificationStatus === 'VERIFIED' && (
+              <div className="rounded-2xl border border-green-200 bg-green-50 p-5">
+                <p className="font-bold text-green-900">Identity verified</p>
+                <p className="mt-1 text-sm text-green-800">
+                  {isApproved
+                    ? 'You are ready to take jobs.'
+                    : 'One step left: an admin still needs to approve your account.'}
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+
+        {gated ? null : (
+          <>
+            {/* Your in-flight jobs */}
+            <section>
+              <div className="mb-4">
+                <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+                  <Briefcase size={20} className="text-[#1A0A5E]" /> Your Jobs
+                </h2>
+                <p className="text-sm text-gray-600 mt-0.5">
+                  {isLoading
+                    ? 'Loading...'
+                    : `${assignedJobs.length} job${assignedJobs.length !== 1 ? 's' : ''} in progress`}
+                </p>
+              </div>
+              {isLoading ? (
+                <div className="flex justify-center items-center py-12">
+                  <Loader className="animate-spin text-blue-600" size={32} />
+                </div>
+              ) : assignedJobs.length === 0 ? (
+                <div className="text-center py-8 bg-white rounded-lg border border-gray-200">
+                  <AlertCircle className="mx-auto text-gray-400 mb-2" size={32} />
+                  <p className="text-gray-600">No active jobs right now</p>
+                  <p className="text-gray-500 text-sm">Accept a job below to get started</p>
+                </div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {assignedJobs.map((job) => (
+                    <div
+                      key={job.id}
+                      className="bg-white rounded-lg border border-gray-200 hover:shadow-lg transition-shadow p-5"
                     >
-                      {job.status.replace(/_/g, ' ')}
-                    </span>
-                  </div>
-                  <div className="text-sm space-y-1 text-gray-600 mb-4">
-                    <p className="flex items-start gap-2">
-                      <MapPin size={14} className="text-gray-400 mt-0.5 shrink-0" />
-                      <span className="truncate">{job.pickupAddress}</span>
-                    </p>
-                    <div className="flex items-center justify-between pt-1">
-                      <p className="flex items-center gap-2">
-                        <Clock size={14} className="text-gray-400 shrink-0" />
-                        {job.itemCount} item{job.itemCount !== 1 ? 's' : ''}
-                      </p>
-                      <span className="text-xs font-semibold text-green-700 bg-green-50 px-2 py-0.5 rounded border border-green-100">
-                        Fee: ₦{job.taskFee.toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                  <Link
-                    href={`/rider/job/${job.id}`}
-                    className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
-                  >
-                    Open Job <ArrowRight size={16} />
-                  </Link>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* Available jobs */}
-        <section>
-          <div className="mb-4">
-            <h2 className="text-xl font-bold text-gray-900">Available Jobs</h2>
-            <p className="text-sm text-gray-600 mt-0.5">
-              {isLoading
-                ? 'Loading jobs...'
-                : `${jobs.length} job${jobs.length !== 1 ? 's' : ''} available`}
-            </p>
-          </div>
-          {isLoading ? (
-            <div className="flex justify-center items-center py-12">
-              <Loader className="animate-spin text-blue-600" size={32} />
-            </div>
-          ) : jobs.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
-              <AlertCircle className="mx-auto text-gray-400 mb-3" size={40} />
-              <p className="text-gray-600 text-lg mb-2">No available jobs right now</p>
-              <p className="text-gray-500 text-sm">Check back soon or wait for new orders</p>
-            </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {jobs.map((job) => (
-                <div
-                  key={job.id}
-                  className="bg-white rounded-lg border border-gray-200 hover:shadow-lg transition-shadow p-5"
-                >
-                  {/* Header */}
-                  <div className="flex items-start justify-between mb-4">
-                    <div>
-                      <h3 className="font-bold text-gray-900">{job.orderNumber}</h3>
-                      <p className="text-sm text-gray-500 mt-1">
-                        {job.serviceType.replace(/_/g, ' ')}
-                      </p>
-                    </div>
-                    <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-semibold">
-                      Fee: ₦{job.taskFee.toLocaleString()}
-                    </span>
-                  </div>
-
-                  {/* Customer Info */}
-                  <div className="mb-4 space-y-2">
-                    <div className="flex items-center gap-2 text-sm">
-                      <Phone size={14} className="text-gray-400" />
-                      <a
-                        href={`tel:${job.customer.phone}`}
-                        className="text-blue-600 hover:underline"
+                      <div className="flex items-start justify-between mb-3">
+                        <div>
+                          <h3 className="font-bold text-gray-900">{job.orderNumber}</h3>
+                          <p className="text-sm text-gray-500 mt-0.5">{job.customer.name}</p>
+                        </div>
+                        <span
+                          className={`px-2 py-1 rounded text-xs font-semibold ${
+                            STATUS_COLORS[job.status] ?? 'bg-gray-100 text-gray-800'
+                          }`}
+                        >
+                          {job.status.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                      <div className="text-sm space-y-1 text-gray-600 mb-4">
+                        <p className="flex items-start gap-2">
+                          <MapPin size={14} className="text-gray-400 mt-0.5 shrink-0" />
+                          <span className="truncate">{job.pickupAddress}</span>
+                        </p>
+                        <div className="flex items-center justify-between pt-1">
+                          <p className="flex items-center gap-2">
+                            <Clock size={14} className="text-gray-400 shrink-0" />
+                            {job.itemCount} item{job.itemCount !== 1 ? 's' : ''}
+                          </p>
+                          <span className="text-xs font-semibold text-green-700 bg-green-50 px-2 py-0.5 rounded border border-green-100">
+                            Fee: ₦{job.taskFee.toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                      <Link
+                        href={`/rider/job/${job.id}`}
+                        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
                       >
-                        {job.customer.phone}
-                      </a>
+                        Open Job <ArrowRight size={16} />
+                      </Link>
                     </div>
-                    <div className="flex items-start gap-2 text-sm">
-                      <MapPin size={14} className="text-gray-400 mt-0.5" />
-                      <div className="text-gray-600">
-                        <div className="text-xs text-gray-400 mb-1">Pickup:</div>
-                        <p>{job.pickupAddress?.slice(0, 40)}...</p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-2 text-sm ml-6">
-                      <div className="text-gray-600">
-                        <div className="text-xs text-gray-400 mb-1">Delivery:</div>
-                        <p>{job.deliveryAddress?.slice(0, 40)}...</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Details */}
-                  <div className="flex items-center gap-4 mb-4 text-xs text-gray-500 bg-gray-50 p-2 rounded">
-                    <div>
-                      <Clock size={12} className="inline mr-1" />
-                      {job.itemCount} item{job.itemCount !== 1 ? 's' : ''}
-                    </div>
-                    <div>Posted {new Date(job.createdAt).toLocaleDateString()}</div>
-                  </div>
-
-                  {/* Action */}
-                  <button
-                    onClick={() => handleAcceptJob(job.id)}
-                    disabled={acceptingJobId === job.id}
-                    className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-semibold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
-                  >
-                    {acceptingJobId === job.id ? (
-                      <>
-                        <Loader size={16} className="animate-spin" />
-                        Accepting...
-                      </>
-                    ) : (
-                      <>
-                        Accept Job
-                        <ArrowRight size={16} />
-                      </>
-                    )}
-                  </button>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
+              )}
+            </section>
+
+            {/* Available jobs */}
+            <section>
+              <div className="mb-4">
+                <h2 className="text-xl font-bold text-gray-900">Available Jobs</h2>
+                <p className="text-sm text-gray-600 mt-0.5">
+                  {isLoading
+                    ? 'Loading jobs...'
+                    : `${jobs.length} job${jobs.length !== 1 ? 's' : ''} available`}
+                </p>
+              </div>
+              {isLoading ? (
+                <div className="flex justify-center items-center py-12">
+                  <Loader className="animate-spin text-blue-600" size={32} />
+                </div>
+              ) : jobs.length === 0 ? (
+                <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
+                  <AlertCircle className="mx-auto text-gray-400 mb-3" size={40} />
+                  <p className="text-gray-600 text-lg mb-2">No available jobs right now</p>
+                  <p className="text-gray-500 text-sm">Check back soon or wait for new orders</p>
+                </div>
+              ) : (
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {jobs.map((job) => (
+                    <div
+                      key={job.id}
+                      className="bg-white rounded-lg border border-gray-200 hover:shadow-lg transition-shadow p-5"
+                    >
+                      {/* Header */}
+                      <div className="flex items-start justify-between mb-4">
+                        <div>
+                          <h3 className="font-bold text-gray-900">{job.orderNumber}</h3>
+                          <p className="text-sm text-gray-500 mt-1">
+                            {job.serviceType.replace(/_/g, ' ')}
+                          </p>
+                        </div>
+                        <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-semibold">
+                          Fee: ₦{job.taskFee.toLocaleString()}
+                        </span>
+                      </div>
+
+                      {/* Customer Info */}
+                      <div className="mb-4 space-y-2">
+                        <div className="flex items-center gap-2 text-sm">
+                          <Phone size={14} className="text-gray-400" />
+                          <a
+                            href={`tel:${job.customer.phone}`}
+                            className="text-blue-600 hover:underline"
+                          >
+                            {job.customer.phone}
+                          </a>
+                        </div>
+                        <div className="flex items-start gap-2 text-sm">
+                          <MapPin size={14} className="text-gray-400 mt-0.5" />
+                          <div className="text-gray-600">
+                            <div className="text-xs text-gray-400 mb-1">Pickup:</div>
+                            <p>{job.pickupAddress?.slice(0, 40)}...</p>
+                          </div>
+                        </div>
+                        <div className="flex items-start gap-2 text-sm ml-6">
+                          <div className="text-gray-600">
+                            <div className="text-xs text-gray-400 mb-1">Delivery:</div>
+                            <p>{job.deliveryAddress?.slice(0, 40)}...</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Details */}
+                      <div className="flex items-center gap-4 mb-4 text-xs text-gray-500 bg-gray-50 p-2 rounded">
+                        <div>
+                          <Clock size={12} className="inline mr-1" />
+                          {job.itemCount} item{job.itemCount !== 1 ? 's' : ''}
+                        </div>
+                        <div>Posted {new Date(job.createdAt).toLocaleDateString()}</div>
+                      </div>
+
+                      {/* Action */}
+                      <button
+                        onClick={() => handleAcceptJob(job.id)}
+                        disabled={acceptingJobId === job.id}
+                        className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-semibold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
+                      >
+                        {acceptingJobId === job.id ? (
+                          <>
+                            <Loader size={16} className="animate-spin" />
+                            Accepting...
+                          </>
+                        ) : (
+                          <>
+                            Accept Job
+                            <ArrowRight size={16} />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </div>
     </main>
   );

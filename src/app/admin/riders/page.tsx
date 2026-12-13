@@ -2,7 +2,15 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { CheckCircle, XCircle, ShieldOff, Loader, ChevronDown, Wallet } from 'lucide-react';
+import {
+  CheckCircle,
+  XCircle,
+  ShieldOff,
+  ShieldCheck,
+  Loader,
+  ChevronDown,
+  Wallet,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 type Rider = {
@@ -10,6 +18,11 @@ type Rider = {
   facePhotoUrl?: string | null;
   approvalStatus: string;
   availabilityStatus: string;
+  verificationStatus: string;
+  verificationReason?: string | null;
+  faceMatchScore?: number | null;
+  verificationAttempts: number;
+  lastVerificationAt?: string | null;
   walletBalance: number;
   createdAt: string;
   user: { fullName: string; email: string; phone: string };
@@ -34,6 +47,13 @@ const STATUS_COLORS: Record<string, string> = {
   PENDING: 'bg-amber-100 text-amber-700',
   REJECTED: 'bg-red-100 text-red-700',
   SUSPENDED: 'bg-gray-100 text-gray-600',
+};
+
+const VERIFICATION_LABELS: Record<string, { label: string; className: string }> = {
+  UNVERIFIED: { label: 'Not verified', className: 'bg-slate-100 text-slate-600' },
+  PENDING_REVIEW: { label: 'Needs review', className: 'bg-amber-100 text-amber-800' },
+  VERIFIED: { label: 'Verified', className: 'bg-green-100 text-green-700' },
+  FAILED: { label: 'Failed', className: 'bg-red-100 text-red-700' },
 };
 
 const WITHDRAWAL_STATUS_COLORS: Record<string, string> = {
@@ -134,9 +154,75 @@ export default function AdminRidersPage() {
     }
   }
 
-  const filtered = filter === 'ALL' ? riders : riders.filter((r) => r.approvalStatus === filter);
+  async function decideVerification(id: string, decision: 'APPROVE' | 'REJECT') {
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/admin/riders/${id}/verification`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Action failed');
+        return;
+      }
+      setRiders((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? { ...r, verificationStatus: data.status, verificationReason: data.reason ?? null }
+            : r
+        )
+      );
+      toast.success(
+        decision === 'APPROVE'
+          ? 'Identity approved — the rider is now verified'
+          : 'Identity rejected'
+      );
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function resetAttempts(id: string) {
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/admin/riders/${id}/verification`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note: 'Reset by admin so the rider can retry today' }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Action failed');
+        return;
+      }
+      setRiders((prev) => prev.map((r) => (r.id === id ? { ...r, verificationAttempts: 0 } : r)));
+      toast.success('Attempts reset — the rider can try again now');
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  const pendingReviews = riders.filter((r) => r.verificationStatus === 'PENDING_REVIEW');
+  const unconfigured = riders.filter((r) =>
+    (r.verificationReason ?? '').toLowerCase().includes('not configured')
+  );
+
+  const filtered =
+    filter === 'REVIEW'
+      ? pendingReviews
+      : filter === 'ALL'
+        ? riders
+        : riders.filter((r) => r.approvalStatus === filter);
+
   const counts = {
     ALL: riders.length,
+    REVIEW: pendingReviews.length,
     PENDING: riders.filter((r) => r.approvalStatus === 'PENDING').length,
     APPROVED: riders.filter((r) => r.approvalStatus === 'APPROVED').length,
     SUSPENDED: riders.filter((r) => r.approvalStatus === 'SUSPENDED').length,
@@ -178,16 +264,114 @@ export default function AdminRidersPage() {
 
         {/* Filter tabs */}
         <div className="flex gap-2 flex-wrap">
-          {(['ALL', 'PENDING', 'APPROVED', 'SUSPENDED'] as const).map((s) => (
+          {(['ALL', 'REVIEW', 'PENDING', 'APPROVED', 'SUSPENDED'] as const).map((s) => (
             <button
               key={s}
               onClick={() => setFilter(s)}
               className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${filter === s ? 'bg-[#1A0A5E] text-white' : 'bg-white border border-slate-200 text-slate-600 hover:border-[#1A0A5E]'}`}
             >
-              {s} <span className="ml-1 opacity-70">({counts[s]})</span>
+              {s === 'REVIEW' ? 'Face review' : s}{' '}
+              <span className="ml-1 opacity-70">({counts[s]})</span>
             </button>
           ))}
         </div>
+
+        {/* A misconfigured provider is our fault, not the riders': say so loudly. */}
+        {unconfigured.length > 0 && (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
+            <p className="text-sm font-bold text-red-900">
+              Identity checks are not configured on this deployment
+            </p>
+            <p className="mt-1 text-xs text-red-800">
+              {unconfigured.length} rider{unconfigured.length === 1 ? ' has' : 's have'} a &quot;not
+              configured&quot; reason. Set DOJAH_APP_ID, DOJAH_SECRET_KEY and DOJAH_ENV on the host.
+              Those attempts were not counted against anyone.
+            </p>
+          </div>
+        )}
+
+        {/* Face review queue — borderline matches a human has to decide. */}
+        {filter === 'REVIEW' && (
+          <div className="rounded-2xl border border-amber-200 bg-white shadow-sm overflow-hidden">
+            <div className="flex items-center gap-2 border-b border-amber-100 bg-amber-50 px-5 py-4">
+              <ShieldCheck size={16} className="text-amber-700" />
+              <h2 className="text-sm font-bold uppercase tracking-wide text-amber-900">
+                Face match review
+              </h2>
+              <span className="ml-auto text-xs text-amber-800">
+                Scores of 60–74 land here. Below 60 fails automatically.
+              </span>
+            </div>
+            {pendingReviews.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-500">
+                Nothing to review right now.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {pendingReviews.map((r) => (
+                  <div key={r.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+                    {r.facePhotoUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={r.facePhotoUrl}
+                        alt={r.user.fullName}
+                        className="h-14 w-14 rounded-full border border-slate-200 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#1A0A5E]/10 font-bold text-[#1A0A5E]">
+                        {r.user.fullName.charAt(0).toUpperCase()}
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-slate-800">{r.user.fullName}</p>
+                      <p className="text-xs text-slate-500">
+                        {r.user.email} · {r.user.phone || 'no phone'}
+                      </p>
+                      {r.verificationReason && (
+                        <p className="mt-1 text-xs text-slate-600">{r.verificationReason}</p>
+                      )}
+                    </div>
+
+                    <div className="text-center">
+                      <p className="text-2xl font-extrabold text-amber-700">
+                        {r.faceMatchScore != null ? `${Math.round(r.faceMatchScore)}%` : '—'}
+                      </p>
+                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                        face match
+                      </p>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => decideVerification(r.id, 'APPROVE')}
+                        disabled={busyId === r.id}
+                        className="rounded-xl bg-green-600 px-3 py-2 text-xs font-bold text-white hover:bg-green-700 disabled:opacity-60"
+                      >
+                        Approve identity
+                      </button>
+                      <button
+                        onClick={() => decideVerification(r.id, 'REJECT')}
+                        disabled={busyId === r.id}
+                        className="rounded-xl bg-red-500 px-3 py-2 text-xs font-bold text-white hover:bg-red-600 disabled:opacity-60"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        onClick={() => resetAttempts(r.id)}
+                        disabled={busyId === r.id}
+                        title="Clear today's attempt count so this rider can try again"
+                        className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 hover:border-slate-400 disabled:opacity-60"
+                      >
+                        Reset tries
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Table */}
         <div className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
@@ -205,6 +389,7 @@ export default function AdminRidersPage() {
                     <th className="px-5 py-3">Rider</th>
                     <th className="px-5 py-3">Phone</th>
                     <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">Identity</th>
                     <th className="px-5 py-3">Availability</th>
                     <th className="px-5 py-3">Orders</th>
                     <th className="px-5 py-3">Wallet</th>
@@ -245,6 +430,28 @@ export default function AdminRidersPage() {
                         >
                           {rider.approvalStatus}
                         </span>
+                      </td>
+                      <td className="px-5 py-4">
+                        {(() => {
+                          const v = VERIFICATION_LABELS[rider.verificationStatus] ?? {
+                            label: rider.verificationStatus,
+                            className: 'bg-slate-100 text-slate-600',
+                          };
+                          return (
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-xs font-bold ${v.className}`}
+                              >
+                                {v.label}
+                              </span>
+                              {rider.faceMatchScore != null && (
+                                <span className="text-xs text-slate-500">
+                                  {Math.round(rider.faceMatchScore)}%
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-5 py-4">
                         <span

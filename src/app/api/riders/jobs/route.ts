@@ -47,15 +47,19 @@ export async function GET(request: NextRequest) {
         {
           rider: {
             id: rider.id,
+            fullName: rider.user.fullName,
             availabilityStatus: rider.availabilityStatus,
             approvalStatus: rider.approvalStatus,
             verificationStatus: rider.verificationStatus,
             verificationReason: rider.verificationReason,
             walletBalance: rider.walletBalance,
           },
-          availableJobs: [],
-          activeJobs: [],
-          earnings: { today: 0, week: 0 },
+          // Same field names as the unrestricted payload. The dashboard reads
+          // jobs/assignedJobs; renaming them here made an unapproved rider's
+          // screen claim "0 jobs available" instead of showing the gate.
+          jobs: [],
+          assignedJobs: [],
+          earnings: { today: 0, week: 0, allTime: 0 },
           restricted: true,
           message:
             rider.approvalStatus === 'PENDING'
@@ -167,6 +171,8 @@ export async function GET(request: NextRequest) {
           fullName: rider.user.fullName,
           approvalStatus: rider.approvalStatus,
           availabilityStatus: rider.availabilityStatus,
+          verificationStatus: rider.verificationStatus,
+          verificationReason: rider.verificationReason,
           walletBalance: rider.walletBalance,
         },
         earnings: {

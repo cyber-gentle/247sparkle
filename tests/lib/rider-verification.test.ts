@@ -11,6 +11,7 @@ vi.mock('@/lib/logger', () => ({ logger }));
 
 import {
   MAX_ATTEMPTS_PER_DAY,
+  resetRiderAttempts,
   resolveRiderReview,
   verifyRiderIdentity,
 } from '@/lib/rider-verification';
@@ -313,5 +314,49 @@ describe('selfie payload guard', () => {
     expect(result.status).toBe('FAILED');
     expect(result.reason).toBe('NO_SELFIE');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('an admin can unstick a rider who is out of attempts', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.DOJAH_APP_ID = 'app';
+    process.env.DOJAH_SECRET_KEY = 'secret';
+    db.auditLog.create.mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    delete process.env.DOJAH_APP_ID;
+    delete process.env.DOJAH_SECRET_KEY;
+  });
+
+  it('clears the counter and audits it', async () => {
+    db.rider.update.mockResolvedValue({ verificationAttempts: 0 });
+
+    await resetRiderAttempts('r1', 'admin-1', 'camera problem');
+
+    expect(db.rider.update).toHaveBeenCalledWith({
+      where: { id: 'r1' },
+      data: { verificationAttempts: 0, lastVerificationAt: null },
+      select: { verificationAttempts: true },
+    });
+    expect(db.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'RIDER_VERIFICATION_ATTEMPTS_RESET',
+        entityId: 'r1',
+        userId: 'admin-1',
+      }),
+    });
+  });
+
+  it('does not turn a failed check into a pass', async () => {
+    db.rider.update.mockResolvedValue({ verificationAttempts: 0 });
+
+    await resetRiderAttempts('r1', 'admin-1');
+
+    const data = db.rider.update.mock.calls[0][0].data;
+    // Resetting the count must never touch the verdict itself.
+    expect(data).not.toHaveProperty('verificationStatus');
+    expect(data).not.toHaveProperty('ninVerifiedAt');
   });
 });
