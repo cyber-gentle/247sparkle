@@ -48,8 +48,15 @@ describe('an unapproved rider cannot see customer data', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body.availableJobs).toEqual([]);
     expect(body.restricted).toBe(true);
+    // Same keys as the unrestricted payload: the dashboard reads jobs and
+    // assignedJobs, and a rename here made the gate invisible in the UI.
+    expect(body.jobs).toEqual([]);
+    expect(body.assignedJobs).toEqual([]);
+    expect(body.availableJobs).toBeUndefined();
+    expect(body.activeJobs).toBeUndefined();
+    // Without a name the header reads "Welcome back, Rider Dashboard".
+    expect(body.rider.fullName).toBe('Musa Rider');
     // The order query must never run for an unapproved rider.
     expect(db.order.findMany).not.toHaveBeenCalled();
   });
