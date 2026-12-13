@@ -375,7 +375,7 @@ export async function sendPartnerBatch(batchId: string, actorUserId?: string | n
   if (batch.reference) {
     const verified = await verifyTransfer(batch.reference);
     if (verified.data.status === 'success') {
-      const settled = await settlePartnerBatch(batch.id, verified.data);
+      const settled = await settlePartnerBatch(batch.id, verified.data, actorUserId);
       void sendBatchPayoutReceipt(batch.id);
       return { state: 'paid' as const, batch: settled };
     }
@@ -422,7 +422,7 @@ export async function sendPartnerBatch(batchId: string, actorUserId?: string | n
     });
 
     if (transfer.data.status === 'success') {
-      const settled = await settlePartnerBatch(batch.id, transfer.data);
+      const settled = await settlePartnerBatch(batch.id, transfer.data, actorUserId);
       void sendBatchPayoutReceipt(batch.id);
       return { state: 'paid' as const, batch: settled };
     }
@@ -445,7 +445,8 @@ export async function sendPartnerBatch(batchId: string, actorUserId?: string | n
  */
 export async function settlePartnerBatch(
   batchId: string,
-  transfer: { transfer_code?: string; reference?: string }
+  transfer: { transfer_code?: string; reference?: string },
+  actorUserId?: string | null
 ) {
   return prisma.$transaction(async (tx) => {
     const guard = await tx.partnerPayoutBatch.updateMany({
@@ -480,6 +481,8 @@ export async function settlePartnerBatch(
         action: 'PARTNER_BATCH_PAID',
         entityType: 'PARTNER',
         entityId: settled.partnerId,
+        // Who actually released the money. Null when the cron run did it.
+        userId: actorUserId ?? null,
         changes: JSON.stringify({
           batchId,
           amountKobo: settled.amountKobo,
@@ -556,7 +559,7 @@ export async function reconcileOpenBatches() {
     try {
       const verified = await verifyTransfer(batch.reference);
       if (verified.data.status === 'success') {
-        await settlePartnerBatch(batch.id, verified.data);
+        await settlePartnerBatch(batch.id, verified.data, null);
         void sendBatchPayoutReceipt(batch.id);
         settled += 1;
       } else if (verified.data.status === 'failed' || verified.data.status === 'reversed') {

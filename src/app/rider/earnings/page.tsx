@@ -3,17 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  ArrowLeft,
-  DollarSign,
-  TrendingUp,
-  Calendar,
-  Download,
-  Wallet,
-  CheckCircle2,
-  Clock,
-  XCircle,
-} from 'lucide-react';
+import { ArrowLeft, TrendingUp, Wallet, CheckCircle2, Clock, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';

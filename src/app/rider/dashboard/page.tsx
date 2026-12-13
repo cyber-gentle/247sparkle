@@ -13,7 +13,6 @@ import {
   User,
   DollarSign,
   LogOut,
-  Power,
   Briefcase,
 } from 'lucide-react';
 import { toast } from 'sonner';

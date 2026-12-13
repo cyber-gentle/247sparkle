@@ -153,7 +153,7 @@ export async function isPaymentSuccessful(reference: string): Promise<boolean> {
   try {
     const result = await verifyPayment(reference);
     return result.data.status === 'success';
-  } catch (error) {
+  } catch {
     return false;
   }
 }

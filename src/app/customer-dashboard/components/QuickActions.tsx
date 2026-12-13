@@ -1,7 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
 import { PlusCircle, MapPin, FileText, Phone, MessageCircle } from 'lucide-react';
-import Icon from '@/components/ui/AppIcon';
 
 const ACTIONS = [
   {

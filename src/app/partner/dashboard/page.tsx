@@ -2,16 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  Clock,
-  ShieldAlert,
-  Loader,
-  LogOut,
-  Package,
-  CheckCheck,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
+import { Clock, ShieldAlert, Loader, LogOut, Package, CheckCheck, ChevronLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';
