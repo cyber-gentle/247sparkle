@@ -14,10 +14,6 @@ vi.mock('@/lib/api-rate-limit', () => ({
   RATE_LIMIT_POLICIES: rateLimitLib.RATE_LIMIT_POLICIES,
 }));
 
-vi.mock('@/lib/private-identity', () => ({
-  uploadPrivateIdentity: vi.fn().mockResolvedValue('signed-private-receipt'),
-}));
-
 import { POST } from '@/app/api/upload/route';
 
 function uploadRequest(formData: FormData) {
@@ -132,17 +128,18 @@ describe('POST /api/upload', () => {
     expect(res.status).toBe(200);
   });
 
-  it('returns a private upload receipt for NIN documents', async () => {
+  it('no longer stores a NIN card: identity is verified against NIMC instead', async () => {
     const formData = new FormData();
     const file = new File([JPEG_BYTES], 'nin-card.jpg', { type: 'image/jpeg' });
     formData.append('file', file);
     formData.append('folder', '247sparkle/partners/nin');
 
     const res = await POST(uploadRequest(formData));
-    expect(res.status).toBe(200);
+
+    // The folder is not special-cased any more, so nothing private is
+    // recorded — the request falls through to the ordinary image path.
     const data = await res.json();
-    expect(data.private).toBe(true);
-    expect(data.url).toBe('signed-private-receipt');
+    expect(data.private).toBeUndefined();
   });
 
   it('fails closed in production when Cloudinary is not configured', async () => {

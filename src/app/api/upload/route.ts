@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { uploadImageBuffer } from '@/lib/cloudinary';
-import { uploadPrivateIdentity } from '@/lib/private-identity';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
@@ -91,11 +90,6 @@ export async function POST(request: NextRequest) {
         { error: 'File content is not a valid JPEG, PNG, or WebP image.' },
         { status: 400 }
       );
-    }
-
-    if (folder === '247sparkle/partners/nin') {
-      const receipt = await uploadPrivateIdentity(buffer, file.type.toLowerCase());
-      return NextResponse.json({ success: true, url: receipt, private: true });
     }
 
     const result = await uploadImageBuffer(buffer, {

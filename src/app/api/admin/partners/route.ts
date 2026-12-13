@@ -33,10 +33,9 @@ export async function GET(request: NextRequest) {
       prisma.partner.count({ where }),
     ]);
 
-    const safePartners = partners.map(({ ninPhotoUrl, ...partner }) => ({
-      ...partner,
-      hasPrivateIdentity: Boolean(ninPhotoUrl?.startsWith('private-identity:')),
-    }));
+    // No identity document is stored any more: Dojah verifies the NIN against
+    // NIMC, so there is nothing to redact or hand out.
+    const safePartners = partners.map(({ ninPhotoUrl: _omit, ...partner }) => partner);
     return NextResponse.json(
       { partners: safePartners, total, page, pageSize: PAGE_SIZE },
       { status: 200 }

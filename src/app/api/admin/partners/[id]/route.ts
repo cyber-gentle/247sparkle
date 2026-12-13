@@ -82,7 +82,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       });
     }
 
-    const { ninPhotoUrl, ...safePartner } = partner;
+    const { ninPhotoUrl: _omit, ...safePartner } = partner;
     return NextResponse.json(
       { message: `Partner ${action.toLowerCase()}d successfully`, partner: safePartner },
       { status: 200 }
