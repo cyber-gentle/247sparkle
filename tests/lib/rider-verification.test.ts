@@ -188,6 +188,47 @@ describe('rider NIN + selfie verification', () => {
     expect(result.reason).toBe('WALLET_EMPTY');
   });
 
+  it('does not charge a rider an attempt when verification is unconfigured', async () => {
+    delete process.env.DOJAH_APP_ID;
+    delete process.env.DOJAH_SECRET_KEY;
+    db.rider.findUnique.mockResolvedValue(rider({ verificationAttempts: 0 }));
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
+
+    expect(result.reason).toContain('not configured');
+    expect(fetchMock).not.toHaveBeenCalled();
+    // No write at all: the rider's status and attempt count stay as they were.
+    expect(db.rider.update).not.toHaveBeenCalled();
+  });
+
+  it('refunds the attempt when the provider itself is at fault', async () => {
+    db.rider.findUnique.mockResolvedValue(rider());
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 500 })));
+
+    await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
+
+    expect(db.rider.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationAttempts: 0 }),
+      })
+    );
+  });
+
+  it('charges the attempt when the rider’s own face genuinely failed', async () => {
+    db.rider.findUnique.mockResolvedValue(rider());
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(ninEntity(31))));
+
+    await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
+
+    expect(db.rider.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationAttempts: 1 }),
+      })
+    );
+  });
+
   it('rejects a malformed NIN without spending a call', async () => {
     db.rider.findUnique.mockResolvedValue(rider());
     const fetchMock = vi.fn();
