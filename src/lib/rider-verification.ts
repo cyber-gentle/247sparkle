@@ -160,3 +160,37 @@ export async function resolveRiderReview(
   });
   return { status };
 }
+
+/**
+ * Clear today's attempt counter so a rider who genuinely needs another try —
+ * bad lighting, a fixed camera, a NIN typo they have now corrected — is not
+ * locked out until UTC midnight. Audited, because it removes a cost control.
+ *
+ * Deliberately does not touch verificationStatus: a FAILED verdict stays
+ * FAILED until the next real check replaces it. Resetting the count must
+ * never look like a pass.
+ */
+export async function resetRiderAttempts(
+  riderId: string,
+  adminUserId: string,
+  note?: string
+): Promise<{ verificationAttempts: number }> {
+  const updated = await prisma.rider.update({
+    where: { id: riderId },
+    data: { verificationAttempts: 0, lastVerificationAt: null },
+    select: { verificationAttempts: true },
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      action: 'RIDER_VERIFICATION_ATTEMPTS_RESET',
+      entityType: 'RIDER',
+      entityId: riderId,
+      userId: adminUserId,
+      changes: JSON.stringify({ note: note ?? null }),
+    },
+  });
+
+  logger.info('rider_verification_attempts_reset', { riderId, adminUserId });
+  return updated;
+}
