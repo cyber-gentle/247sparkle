@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { CheckCircle, XCircle, ShieldOff, Loader } from 'lucide-react';
+import { CheckCircle, XCircle, ShieldOff, ShieldCheck, Loader } from 'lucide-react';
 import { toast } from 'sonner';
 
 type Partner = {
@@ -13,6 +13,10 @@ type Partner = {
   hasPrivateIdentity?: boolean;
   address: string;
   approvalStatus: string;
+  verificationStatus: string;
+  verificationReason?: string | null;
+  cacNumber?: string | null;
+  cacCompanyName?: string | null;
   workloadStatus: string;
   createdAt: string;
   user: { fullName: string; email: string; phone: string };
@@ -48,17 +52,76 @@ export default function AdminPartnersPage() {
     }
   }
 
-  async function updatePartner(id: string, action: 'APPROVE' | 'REJECT' | 'SUSPEND') {
+  async function verifyPartner(id: string) {
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/admin/partners/${id}/verify`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Verification failed to run');
+        return;
+      }
+      setPartners((prev) =>
+        prev.map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                verificationStatus: data.status,
+                verificationReason: data.reason ?? null,
+                cacCompanyName: data.companyName ?? p.cacCompanyName,
+              }
+            : p
+        )
+      );
+      if (data.status === 'VERIFIED') {
+        toast.success(`Verified against CAC: ${data.companyName ?? 'record matched'}`);
+      } else {
+        // The reason is the whole point — show it, do not hide it in a toast.
+        toast.error(data.reason ?? 'Verification failed');
+      }
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function updatePartner(
+    id: string,
+    action: 'APPROVE' | 'REJECT' | 'SUSPEND',
+    overrideVerification = false
+  ) {
     setBusyId(id);
     try {
       const res = await fetch(`/api/admin/partners/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify(
+          overrideVerification ? { action, overrideVerification: true } : { action }
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error ?? 'Action failed');
+        // The verification gate answers with 409 and a reason: say what is
+        // missing, rather than "action failed".
+        toast.error(
+          data.code === 'VERIFICATION_REQUIRED'
+            ? `Not verified yet${data.verificationReason ? ` — ${data.verificationReason}` : ''}. Use Override to approve anyway.`
+            : (data.error ?? 'Action failed')
+        );
+        if (data.code === 'VERIFICATION_REQUIRED') {
+          setPartners((prev) =>
+            prev.map((p) =>
+              p.id === id
+                ? {
+                    ...p,
+                    verificationStatus: data.verificationStatus ?? p.verificationStatus,
+                    verificationReason: data.verificationReason ?? p.verificationReason,
+                  }
+                : p
+            )
+          );
+        }
         return;
       }
       setPartners((prev) =>
@@ -209,7 +272,24 @@ export default function AdminPartnersPage() {
                         {busyId === partner.id ? (
                           <Loader size={16} className="animate-spin text-slate-400" />
                         ) : (
-                          <div className="flex gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => verifyPartner(partner.id)}
+                              title={
+                                partner.verificationStatus === 'VERIFIED'
+                                  ? 'Re-run verification'
+                                  : 'Verify against CAC and NIMC'
+                              }
+                              className={`rounded-lg p-1.5 text-white ${
+                                partner.verificationStatus === 'VERIFIED'
+                                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                                  : partner.verificationStatus === 'FAILED'
+                                    ? 'bg-red-600 hover:bg-red-700'
+                                    : 'bg-slate-500 hover:bg-slate-600'
+                              }`}
+                            >
+                              <ShieldCheck size={14} />
+                            </button>
                             {partner.approvalStatus !== 'APPROVED' && (
                               <button
                                 onClick={() => updatePartner(partner.id, 'APPROVE')}
@@ -219,6 +299,16 @@ export default function AdminPartnersPage() {
                                 <CheckCircle size={14} />
                               </button>
                             )}
+                            {partner.approvalStatus !== 'APPROVED' &&
+                              partner.verificationStatus !== 'VERIFIED' && (
+                                <button
+                                  onClick={() => updatePartner(partner.id, 'APPROVE', true)}
+                                  title="Approve with verification override"
+                                  className="rounded-lg border border-red-400 px-1.5 py-1 text-[10px] font-bold text-red-600 hover:bg-red-50"
+                                >
+                                  Override
+                                </button>
+                              )}
                             {partner.approvalStatus === 'PENDING' && (
                               <button
                                 onClick={() => updatePartner(partner.id, 'REJECT')}

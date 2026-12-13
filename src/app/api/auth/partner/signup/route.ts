@@ -59,6 +59,7 @@ export async function POST(request: NextRequest) {
             ownerName: validatedData.ownerName,
             ownerPhotoUrl: validatedData.ownerPhotoUrl || null,
             ninPhotoUrl: identityPath,
+            cacNumber: validatedData.cacNumber?.trim() || null,
             address: validatedData.address,
             openingTime: validatedData.openingTime,
             closingTime: validatedData.closingTime,
