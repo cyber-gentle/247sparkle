@@ -74,12 +74,7 @@ export const partnerSignupSchema = z
     // Used for the CAC registry check. Optional at signup so existing partners
     // and a provider outage never block registration; approval requires it,
     // and the admin can fill it in before verifying.
-    cacNumber: z
-      .string()
-      .trim()
-      .max(20, 'CAC number is too long')
-      .optional()
-      .or(z.literal('')),
+    cacNumber: z.string().trim().max(20, 'CAC number is too long').optional().or(z.literal('')),
     openingTime: z.string().trim().min(1, 'Opening time is required'),
     closingTime: z.string().trim().min(1, 'Closing time is required'),
     password: z
