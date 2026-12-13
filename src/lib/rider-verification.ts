@@ -57,13 +57,14 @@ export async function verifyRiderIdentity(
     };
   }
 
+  // Our fault, not the rider's: do not spend an attempt or overwrite a verdict
+  // the rider cannot have changed by trying again.
   if (!isDojahConfigured()) {
-    const result: RiderVerifyResult = {
+    logger.error('rider_verification_unconfigured', { riderId: rider.id });
+    return {
       status: 'FAILED',
       reason: 'Verification is not configured. Please contact support.',
     };
-    await record(rider.id, result, attemptsUsedToday + 1);
-    return result;
   }
 
   const outcome = await verifyNinWithSelfie({
@@ -89,7 +90,15 @@ export async function verifyRiderIdentity(
             fullName: outcome.fullName,
           };
 
-  await record(rider.id, result, attemptsUsedToday + 1, outcome.photo);
+  // Network faults and provider-side errors are not the rider's failed
+  // attempt — Dojah refunds those, so the rider's cap should be refunded too.
+  const providerFault = outcome.reason
+    ? /^(NETWORK_ERROR|UNAUTHORIZED|WALLET_EMPTY|RATE_LIMITED|HTTP_\d+|UNREADABLE_RESPONSE|UPSTREAM_ERROR|DOJAH_NOT_CONFIGURED|NOT_CONFIGURED)$/.test(
+        outcome.reason
+      )
+    : false;
+
+  await record(rider.id, result, attemptsUsedToday + (providerFault ? 0 : 1), outcome.photo);
   return result;
 }
 
