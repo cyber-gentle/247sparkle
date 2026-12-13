@@ -45,7 +45,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     // Check if rider is approved
     if (rider.approvalStatus !== 'APPROVED') {
-      return NextResponse.json({ error: 'Rider not approved to accept jobs' }, { status: 403 });
+      return NextResponse.json(
+        {
+          error: 'Rider not approved to accept jobs',
+          code: 'RIDER_NOT_APPROVED',
+          approvalStatus: rider.approvalStatus,
+          verificationStatus: rider.verificationStatus,
+          // The dashboard uses this to explain itself rather than showing a
+          // bare "not approved" that reads like a bug.
+          verificationReason: rider.verificationReason,
+        },
+        { status: 403 }
+      );
     }
 
     // If rider is approved but currently OFF_DUTY, automatically activate them to WORKING upon accepting a job

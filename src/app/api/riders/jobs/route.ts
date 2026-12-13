@@ -34,6 +34,38 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Rider not found' }, { status: 404 });
     }
 
+    // Authentication is not authorisation. An unapproved rider must not see
+    // customer names, phone numbers or addresses: until this gate existed, a
+    // brand-new rider who had never been checked could read live customer
+    // data simply by logging in.
+    //
+    // The dashboard still loads for them — they get their own profile back
+    // with no jobs — so the UI can show "awaiting approval" instead of an
+    // error page that looks like a bug.
+    if (rider.approvalStatus !== 'APPROVED') {
+      return NextResponse.json(
+        {
+          rider: {
+            id: rider.id,
+            availabilityStatus: rider.availabilityStatus,
+            approvalStatus: rider.approvalStatus,
+            verificationStatus: rider.verificationStatus,
+            verificationReason: rider.verificationReason,
+            walletBalance: rider.walletBalance,
+          },
+          availableJobs: [],
+          activeJobs: [],
+          earnings: { today: 0, week: 0 },
+          restricted: true,
+          message:
+            rider.approvalStatus === 'PENDING'
+              ? 'Your account is awaiting approval. Jobs will appear here once you are approved.'
+              : 'Your account cannot take jobs in its current state. Please contact support.',
+        },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+
     // Fetch available orders (not yet assigned to a rider, payment completed)
     const availableJobs = await prisma.order.findMany({
       where: {
