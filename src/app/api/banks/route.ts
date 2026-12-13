@@ -29,7 +29,7 @@ const FALLBACK_BANKS = [
 /**
  * GET /api/banks — List Nigerian banks (proxy to Paystack with offline fallback)
  */
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   try {
     const banks = await getNigerianBanks();
     if (!Array.isArray(banks) || banks.length === 0) {

@@ -2,15 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import {
-  CheckCircle,
-  XCircle,
-  ShieldOff,
-  ShieldCheck,
-  Loader,
-  ChevronDown,
-  Wallet,
-} from 'lucide-react';
+import { CheckCircle, XCircle, ShieldOff, ShieldCheck, Loader, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 
 type Rider = {

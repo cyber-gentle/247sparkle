@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { hash } from 'bcryptjs';
 import { ZodError } from 'zod';
 import prisma from '@/lib/db';
-import { signToken, setAuthCookie } from '@/lib/auth';
+import { signToken } from '@/lib/auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { customerSignupSchema } from '@/lib/customer-signup-validation';
 

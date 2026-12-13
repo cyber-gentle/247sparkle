@@ -8,11 +8,9 @@ import {
   Phone,
   Mail,
   CheckCircle,
-  Clock,
   Loader,
   AlertCircle,
   Building2,
-  Sparkles,
   RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';

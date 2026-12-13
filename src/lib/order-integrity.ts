@@ -10,7 +10,6 @@ import {
 } from '@/lib/order-state';
 import { partnerPayoutFromOrder } from '@/lib/commission-rates';
 import { RIDER_COMMISSION_KOBO } from '@/lib/commission-rates';
-import { PARTNER_RESPONSE_WINDOW_MS } from '@/lib/order-state';
 import { logger } from '@/lib/logger';
 import { findNextPartner, offerOrderToPartner } from '@/lib/partner-routing';
 import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
@@ -219,36 +218,6 @@ export async function assignRiderToPaidOrder({
 
     return assignedOrder;
   });
-}
-
-// Active partner-side statuses: the order is at (or heading to) the shop.
-const PARTNER_ACTIVE_STATUSES = ['PICKED_UP', 'IN_CLEANING'] as const;
-
-/**
- * Pick the partner an order should auto-route to on pickup: an APPROVED
- * partner whose workload toggle is AVAILABLE, with the fewest orders
- * currently at their shop. Ties break deterministically by id so repeated
- * runs don't flip-flop.
- *
- * Returns null when no partner is available — the caller treats that as
- * "leave it for manual routing", never as an error.
- */
-async function findAvailablePartner(tx: DatabaseTransaction) {
-  const candidates = await tx.partner.findMany({
-    where: { approvalStatus: 'APPROVED', workloadStatus: 'AVAILABLE' },
-    select: {
-      id: true,
-      _count: {
-        select: { assignedOrders: { where: { status: { in: [...PARTNER_ACTIVE_STATUSES] } } } },
-      },
-    },
-    orderBy: { id: 'asc' },
-  });
-  if (candidates.length === 0) return null;
-
-  return candidates.reduce((best, candidate) =>
-    candidate._count.assignedOrders < best._count.assignedOrders ? candidate : best
-  );
 }
 
 export async function transitionPaidOrder({
