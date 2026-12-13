@@ -63,6 +63,7 @@ export default function PartnerSignupPage() {
     defaultValues: {
       ownerPhotoUrl: '',
       ninPhotoUrl: '',
+      cacNumber: '',
     },
     mode: 'onBlur',
     reValidateMode: 'onChange',
@@ -265,6 +266,31 @@ export default function PartnerSignupPage() {
                 error={errors.ninPhotoUrl?.message}
                 required
               />
+            </div>
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="cacNumber"
+                className="mb-1.5 block text-sm font-semibold text-slate-700"
+              >
+                CAC registration number (optional)
+              </label>
+              <input
+                {...register('cacNumber')}
+                id="cacNumber"
+                type="text"
+                inputMode="numeric"
+                placeholder="e.g. 1261103"
+                aria-invalid={!!errors.cacNumber}
+                className={fieldClass(!!errors.cacNumber)}
+              />
+              <p className="mt-1.5 text-xs text-slate-500">
+                Your RC or BN number from the Corporate Affairs Commission. We check it against the
+                CAC register before your shop goes live. You can add it later if you don&apos;t have
+                it to hand.
+              </p>
+              {errors.cacNumber?.message ? (
+                <p className="mt-1 text-xs font-medium text-red-600">{errors.cacNumber.message}</p>
+              ) : null}
             </div>
           </div>
         </fieldset>
