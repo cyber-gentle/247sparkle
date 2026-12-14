@@ -38,9 +38,16 @@
     box-sizing: border-box;
   }
 
+  /*
+    Was 80%, which shrank every rem-based class on all six public pages —
+    text-base rendered at 12.8px and body copy became hard to read on
+    phones. 16px is the baseline browsers assume; the slightly larger
+    setting on small screens buys back the extra leading that long-form
+    paragraphs need. Components that set explicit px sizes are unaffected.
+  */
   html {
     scroll-behavior: smooth;
-    font-size: 80%;
+    font-size: 16px;
   }
 
   body {

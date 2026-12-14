@@ -72,7 +72,9 @@ function TestimonialCard({ testimonial }: { testimonial: Testimonial }) {
 
 function SubmitForm({ onSubmitted }: { onSubmitted: () => void }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [rating, setRating] = useState(5);
+  // No preselected score. A form that arrives already showing five gold stars
+  // invites a rating the visitor never actually gave.
+  const [rating, setRating] = useState(0);
   const [form, setForm] = useState({
     name: '',
     location: '',
@@ -82,6 +84,14 @@ function SubmitForm({ onSubmitted }: { onSubmitted: () => void }) {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    // A radiogroup has no native "required", so the empty case is caught here
+    // rather than being posted to the API as a zero score.
+    if (rating < 1) {
+      toast.error('Please choose a star rating before submitting.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const response = await fetch('/api/testimonials', {
@@ -115,7 +125,7 @@ function SubmitForm({ onSubmitted }: { onSubmitted: () => void }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-white rounded-2xl border border-slate-100 shadow-card p-5 md:p-6 max-w-2xl mx-auto space-y-4 text-left"
+      className="bg-white rounded-2xl border border-slate-100 shadow-card p-5 md:p-6 max-w-2xl space-y-4 text-left"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <input
@@ -149,7 +159,12 @@ function SubmitForm({ onSubmitted }: { onSubmitted: () => void }) {
           <option value="OFFICE_CLEANING">Office Cleaning</option>
           <option value="FUMIGATION">Fumigation</option>
         </select>
-        <div className="flex items-center gap-1" role="radiogroup" aria-label="Rating">
+        <div
+          className="flex items-center gap-1"
+          role="radiogroup"
+          aria-label="Rating"
+          aria-required="true"
+        >
           {[1, 2, 3, 4, 5].map((value) => (
             <button
               key={value}
@@ -224,15 +239,15 @@ export default function TestimonialsSection() {
   const expandLabel = `See ${hiddenCount} more ${hiddenCount === 1 ? 'testimony' : 'testimonies'}`;
 
   return (
-    <section className="py-12 sm:py-20 lg:py-28 bg-slate-50">
-      <div className="max-w-screen-2xl mx-auto px-6 lg:px-10">
+    <section className="bg-[#F7F6FB] py-14 sm:py-20 lg:py-28">
+      <div className="mx-auto max-w-screen-2xl px-5 sm:px-6 lg:px-10">
         {/* Header */}
-        <div className="text-center mb-10 sm:mb-14 lg:mb-16">
-          <span className="text-xs font-bold tracking-widest uppercase text-[#CC0000] mb-3 block">
+        <div className="mb-10 max-w-2xl sm:mb-14">
+          <span className="mb-3 block text-[11px] font-bold uppercase tracking-[0.14em] text-[#CC0000]">
             Testimonials
           </span>
-          <h2 className="text-2xl md:text-3xl lg:text-4xl xl:text-5xl font-extrabold text-[#1A0A5E] mb-3 md:mb-4">
-            Otukpo Trusts 247Sparkle
+          <h2 className="mb-3 text-balance text-[1.75rem] font-extrabold leading-tight tracking-[-0.01em] text-[#1A0A5E] sm:text-4xl lg:text-[2.85rem]">
+            What our customers say
           </h2>
           <p className="text-slate-500 max-w-2xl mx-auto text-sm md:text-base leading-relaxed">
             {isEmpty
