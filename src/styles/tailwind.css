@@ -193,3 +193,38 @@
 .pulse-highlight {
   animation: pulse-highlight 1s ease-in-out;
 }
+
+/*
+  Toast sizing.
+
+  sonner pins --width to a fixed 356px on the container but every toast
+  carries `width: max-content`, so a one-line message ("Signed out") stretched
+  to the full viewport on desktop and to the whole phone width below 600px.
+
+  Two things decide who wins here: sonner appends its stylesheet to <head> at
+  runtime, so it lands after Tailwind's and takes any specificity tie; and the
+  toast's width also arrives as an inline style from toastOptions. Hence the
+  doubled attribute selectors plus !important — anything less loses.
+*/
+/* Clear the fixed navbar (64px tall) instead of sitting on the logo. */
+[data-sonner-toaster][data-y-position='top'] {
+  top: 76px !important;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-sonner-toast] {
+  width: auto !important;
+  max-width: min(92vw, 380px) !important;
+  padding: 12px 16px !important;
+  font-size: 13.5px !important;
+  border-radius: 12px !important;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-sonner-toast] [data-title] {
+  line-height: 1.35 !important;
+}
+
+@media (max-width: 600px) {
+  [data-sonner-toaster] [data-sonner-toast][data-sonner-toast] {
+    max-width: calc(100vw - 32px) !important;
+  }
+}

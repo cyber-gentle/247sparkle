@@ -1,6 +1,6 @@
 'use client';
 import React, { useState } from 'react';
-import { Toaster, toast } from 'sonner';
+import { toast } from 'sonner';
 import AdminSidebar from './components/AdminSidebar';
 import AdminTopbar from './components/AdminTopbar';
 import AdminKPIBento from './components/AdminKPIBento';
@@ -57,8 +57,6 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      <Toaster position="bottom-right" richColors />
-
       {/* Sidebar */}
       <AdminSidebar
         collapsed={sidebarCollapsed}

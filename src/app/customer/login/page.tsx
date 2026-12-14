@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Mail, AlertCircle, Sparkles, CheckCircle2 } from 'lucide-react';
-import { toast, Toaster } from 'sonner';
+import { toast } from 'sonner';
 import PortalAuthShell from '@/components/auth/PortalAuthShell';
 import PasswordField from '@/components/ui/PasswordField';
 
@@ -80,7 +80,6 @@ export default function CustomerLoginPage() {
       switchHref="/customer/signup"
       switchLabel="New here? Create an account →"
     >
-      <Toaster position="top-center" richColors />
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         <div>
           <label htmlFor="email" className="mb-1.5 block text-sm font-bold text-slate-700">
