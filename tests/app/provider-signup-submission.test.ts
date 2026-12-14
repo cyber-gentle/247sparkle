@@ -8,6 +8,10 @@ import {
   riderSignupSchema,
 } from '@/lib/provider-signup-validation';
 
+// A base64 image the size of a phone selfie. The schema only bounds the
+// length, so this stands in for a real capture without shipping one.
+const SELFIE = 'data:image/jpeg;base64,' + 'A'.repeat(400) + '\n' + '/'.repeat(400);
+
 const projectRoot = resolve(__dirname, '..', '..');
 const riderSignupPage = resolve(projectRoot, 'src/app/rider/signup/page.tsx');
 const partnerSignupPage = resolve(projectRoot, 'src/app/partner/signup/page.tsx');
@@ -96,6 +100,9 @@ describe('provider signup submission safeguards', () => {
     expect(
       partnerSignupSchema.safeParse({
         ...partnerBase,
+        nin: '12345678901',
+        selfie: SELFIE,
+        cacNumber: '1261103',
         password: 'pass1234',
         confirmPassword: 'pass1234',
       }).success
@@ -134,7 +141,8 @@ describe('provider signup submission safeguards', () => {
       email: ' ',
       phone: ' ',
       address: ' ',
-      ownerPhotoUrl: ' ',
+      nin: '',
+      selfie: '',
       openingTime: '',
       closingTime: '',
       password: '',
@@ -151,9 +159,11 @@ describe('provider signup submission safeguards', () => {
         'Business address is required'
       );
       expect(result.error.issues.map((issue) => issue.message)).toContain(
-        'Owner / Manager photo is required'
+        'Take a live selfie to continue'
       );
-      // The NIN card is no longer a signup requirement.
+      // A NIN card image is still not collected — the number is, and it is
+      // checked against a live face rather than a scan of a card.
+      expect(result.error.issues.map((issue) => issue.message)).toContain('NIN is required');
       expect(result.error.issues.map((issue) => issue.message)).not.toContain(
         'National Identity Card (NIN) photo is required'
       );
@@ -198,14 +208,16 @@ describe('provider signup submission safeguards', () => {
     }
   });
 
-  it('accepts valid partner signup with an owner photo and no NIN card', () => {
+  it('accepts a partner signup carrying a live selfie and a CAC number', () => {
     const result = partnerSignupRequestSchema.safeParse({
       businessName: 'Sparkle Laundry Hub',
       ownerName: 'Jane Partner',
       email: 'partner@example.com',
       phone: '08012345678',
       address: '24 Commercial Avenue, Otukpo',
-      ownerPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/owner.jpg',
+      nin: '12345678901',
+      selfie: SELFIE,
+      cacNumber: '1261103',
       openingTime: '08:00',
       closingTime: '18:00',
       daysOfOpening: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
@@ -215,21 +227,22 @@ describe('provider signup submission safeguards', () => {
 
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.ownerPhotoUrl).toBe(
-        'https://res.cloudinary.com/demo/image/upload/v1/owner.jpg'
-      );
-      // No NIN card is collected any more — Dojah checks the NIN itself.
-      expect('ninPhotoUrl' in result.data).toBe(false);
+      expect(result.data.nin).toBe('12345678901');
+      expect(result.data.cacNumber).toBe('1261103');
+      // The uploaded photo is gone: there is one image, and the camera took it.
+      expect('ownerPhotoUrl' in result.data).toBe(false);
     }
   });
 
-  it('requires the owner photo but no longer the NIN card', () => {
+  it('requires a selfie, because the upload it replaced is gone', () => {
     const base = {
       businessName: 'Sparkle Laundry Hub',
       ownerName: 'Jane Partner',
       email: 'partner@example.com',
       phone: '08012345678',
       address: '24 Commercial Avenue, Otukpo',
+      nin: '12345678901',
+      cacNumber: '1261103',
       openingTime: '08:00',
       closingTime: '18:00',
       daysOfOpening: ['Mon', 'Tue', 'Wed'],
@@ -237,13 +250,83 @@ describe('provider signup submission safeguards', () => {
       confirmPassword: 'password123',
     };
 
-    const missingOwner = partnerSignupRequestSchema.safeParse({
-      ...base,
+    const missingSelfie = partnerSignupRequestSchema.safeParse(base);
+    expect(missingSelfie.success).toBe(false);
+    if (!missingSelfie.success) {
+      expect(missingSelfie.error.issues.map((i) => i.message)).toContain(
+        'Take a live selfie to continue'
+      );
+    }
+  });
+
+  it('refuses a NIN that is not eleven digits', () => {
+    const result = partnerSignupRequestSchema.safeParse({
+      businessName: 'Sparkle Laundry Hub',
+      ownerName: 'Jane Partner',
+      email: 'partner@example.com',
+      phone: '08012345678',
+      address: '24 Commercial Avenue, Otukpo',
+      nin: '12345',
+      selfie: SELFIE,
+      cacNumber: '1261103',
+      openingTime: '08:00',
+      closingTime: '18:00',
+      daysOfOpening: ['Mon'],
+      password: 'password123',
+      confirmPassword: 'password123',
     });
-    expect(missingOwner.success).toBe(false);
-    if (!missingOwner.success) {
-      expect(missingOwner.error.issues.map((i) => i.message)).toContain(
-        'Owner / Manager photo is required'
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.map((i) => i.message)).toContain('Enter your 11-digit NIN');
+    }
+  });
+
+  it('requires the CAC number, which is what proves the business exists', () => {
+    const result = partnerSignupRequestSchema.safeParse({
+      businessName: 'Sparkle Laundry Hub',
+      ownerName: 'Jane Partner',
+      email: 'partner@example.com',
+      phone: '08012345678',
+      address: '24 Commercial Avenue, Otukpo',
+      nin: '12345678901',
+      selfie: SELFIE,
+      openingTime: '08:00',
+      closingTime: '18:00',
+      daysOfOpening: ['Mon'],
+      password: 'password123',
+      confirmPassword: 'password123',
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.map((i) => i.message)).toContain(
+        'CAC registration number is required'
+      );
+    }
+  });
+
+  it('rejects a CAC number that is not digits', () => {
+    const result = partnerSignupRequestSchema.safeParse({
+      businessName: 'Sparkle Laundry Hub',
+      ownerName: 'Jane Partner',
+      email: 'partner@example.com',
+      phone: '08012345678',
+      address: '24 Commercial Avenue, Otukpo',
+      nin: '12345678901',
+      selfie: SELFIE,
+      cacNumber: 'RC1261103',
+      openingTime: '08:00',
+      closingTime: '18:00',
+      daysOfOpening: ['Mon'],
+      password: 'password123',
+      confirmPassword: 'password123',
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.map((i) => i.message)).toContain(
+        'Enter the RC or BN number as digits'
       );
     }
   });

@@ -163,6 +163,12 @@ model Partner {
   cacCompanyName   String?      // Name exactly as the registry returned it
   ninVerifiedAt    DateTime?
   cacVerifiedAt    DateTime?
+  // Live selfie taken during signup. The face in it was matched against the
+  // NIN before the account existed, so a verdict here preceded the row.
+  selfieUrl        String?
+  faceMatchScore   Float?
+  livenessStatus   String?      // VERIFIED | PENDING_REVIEW | FAILED, from signup
+  livenessReason   String?      // why it was not VERIFIED, in words
   verifiedName     String?      // Official name from NIMC
   verificationStatus String    @default("UNVERIFIED") // UNVERIFIED | VERIFIED | FAILED
   verificationReason String?    // Why it failed, in words an admin can act on
