@@ -15,15 +15,16 @@ const STEPS = [
     icon: PackageSearch,
     title: 'Choose your service',
     description:
-      'Select from Laundry, Home Cleaning, Office Cleaning, or Fumigation. Pick your items, quantities, and preferences.',
+      'Pick Laundry, Home Cleaning, Office Cleaning or Fumigation from your account. For laundry, choose your items and quantities from the live price list.',
     accent: '#F5C200',
   },
   {
     id: 'step-schedule',
     number: '02',
     icon: CalendarCheck,
-    title: 'Schedule a pickup',
-    description: 'Pick the date and the pickup time that suits you. We collect from your address.',
+    title: 'Schedule pickup or a visit',
+    description:
+      'For laundry, choose home pickup with a date and time window — or drop off at a partner shop. For fumigation, choose the date and time for the visit.',
     accent: '#1A0A5E',
   },
   {
@@ -31,7 +32,8 @@ const STEPS = [
     number: '03',
     icon: Truck,
     title: 'We collect your items',
-    description: 'A rider collects your items from your door at the time you booked.',
+    description:
+      'A verified dispatch rider collects your laundry from your door at the time you booked. You can see who your rider is and call them from your order page.',
     accent: '#CC0000',
   },
   {
@@ -40,7 +42,7 @@ const STEPS = [
     icon: WashingMachine,
     title: 'Cleaning and processing',
     description:
-      'Our staff wash, dry, iron and fold every item, checking each piece as it is bagged.',
+      'An approved partner shop washes, dries, irons and folds every item, checking each piece as it is bagged. On-site services are carried out by our team at your property.',
     accent: '#059669',
   },
   {
@@ -49,7 +51,7 @@ const STEPS = [
     icon: CreditCard,
     title: 'Secure payment',
     description:
-      'You get an invoice with the agreed price before we deliver. Pay by card through Paystack and keep the receipt. No cash needed, nothing added at the door.',
+      'Pay by card through Paystack at checkout and keep the receipt. The price is agreed before we begin — there is nothing to pay at the door.',
     accent: '#F5C200',
   },
   {
@@ -57,15 +59,15 @@ const STEPS = [
     number: '06',
     icon: CheckCircle,
     title: 'Fresh delivery',
-    description: 'We bring everything back clean and folded on the delivery date on your order.',
+    description:
+      'We bring everything back clean and folded on the delivery date on your order. Completed fumigations get a certificate you can verify online.',
     accent: '#1A0A5E',
   },
 ];
 
 /**
- * Six steps, not three. At xl the old layout forced all six into one row of
- * 200px cards with a decorative connector behind them; three across two rows
- * gives each step a readable measure.
+ * Six steps, not three. Three across two rows gives each step a readable
+ * measure. Used on the homepage and again on /how-it-works.
  */
 export default function HowItWorksSection() {
   return (

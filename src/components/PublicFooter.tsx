@@ -3,21 +3,26 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import AppLogo from '@/components/ui/AppLogo';
+import { SITE } from '@/lib/site';
 import { Phone, Mail, MapPin, MessageCircle } from 'lucide-react';
 
 const FOOTER_SERVICES = [
-  'Laundry',
-  'Home Cleaning',
-  'Office Cleaning',
-  'Fumigation',
-  'Pickup & Delivery',
+  { label: 'Laundry & Garment Care', href: '/services#laundry' },
+  { label: 'Residential Cleaning', href: '/services#home-cleaning' },
+  { label: 'Office & Commercial Cleaning', href: '/services#office-cleaning' },
+  { label: 'Fumigation & Pest Control', href: '/services#fumigation' },
+  { label: 'Pickup & Delivery', href: '/how-it-works' },
 ];
 
 const FOOTER_QUICK_LINKS = [
   { label: 'Book a Service', href: '/customer/signup' },
-  { label: 'Track Your Order', href: '/customer/orders' },
+  { label: 'How It Works', href: '/how-it-works' },
+  { label: 'Why Choose Us', href: '/why-choose-us' },
+  { label: 'Business Solutions', href: '/business-solutions' },
   { label: 'Become a Partner', href: '/become-a-partner' },
-  { label: 'Verify Certificate', href: '/verify' },
+  { label: 'About Us', href: '/about' },
+  { label: 'FAQs', href: '/faqs' },
+  { label: 'Verify a Certificate', href: '/verify' },
 ];
 
 const FOOTER_TABS = [
@@ -28,52 +33,16 @@ const FOOTER_TABS = [
 
 type FooterTabId = (typeof FOOTER_TABS)[number]['id'];
 
-function InstagramIcon({ size = 18 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
-      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-    </svg>
-  );
-}
-
-function FacebookIcon({ size = 18 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-    </svg>
-  );
-}
-
 function ServicesList({ linkClassName = '' }: { linkClassName?: string }) {
   return (
     <ul className="space-y-2.5">
-      {FOOTER_SERVICES?.map((s) => (
-        <li key={`footer-service-${s?.toLowerCase()?.replace(/\s+/g, '-')}`}>
+      {FOOTER_SERVICES.map((service) => (
+        <li key={`footer-service-${service.label.toLowerCase().replace(/\s+/g, '-')}`}>
           <Link
-            href="/services"
-            className={`text-sm text-white/65 hover:text-white transition-colors ${linkClassName}`}
+            href={service.href}
+            className={`text-sm text-white/65 transition-colors hover:text-white ${linkClassName}`}
           >
-            {s}
+            {service.label}
           </Link>
         </li>
       ))}
@@ -84,13 +53,13 @@ function ServicesList({ linkClassName = '' }: { linkClassName?: string }) {
 function QuickLinksList({ linkClassName = '' }: { linkClassName?: string }) {
   return (
     <ul className="space-y-2.5">
-      {FOOTER_QUICK_LINKS?.map((link) => (
-        <li key={`footer-link-${link?.label?.toLowerCase()?.replace(/\s+/g, '-')}`}>
+      {FOOTER_QUICK_LINKS.map((link) => (
+        <li key={`footer-link-${link.label.toLowerCase().replace(/\s+/g, '-')}`}>
           <Link
-            href={link?.href}
-            className={`text-sm text-white/65 hover:text-white transition-colors ${linkClassName}`}
+            href={link.href}
+            className={`text-sm text-white/65 transition-colors hover:text-white ${linkClassName}`}
           >
-            {link?.label}
+            {link.label}
           </Link>
         </li>
       ))}
@@ -105,41 +74,41 @@ function ContactList({ centered = false }: { centered?: boolean }) {
     <ul className="space-y-3">
       <li className={`flex items-start gap-2.5 text-sm text-white/65${rowAlign}`}>
         <MapPin size={16} className="mt-0.5 shrink-0 text-[#F5C200]" />
-        Otukpo, Benue State
+        {SITE.city}, {SITE.state}
       </li>
       <li>
         <a
-          href="tel:09039661885"
-          className={`flex items-center gap-2.5 text-sm text-white/65 hover:text-white transition-colors${rowAlign}`}
+          href={SITE.phoneHref}
+          className={`flex items-center gap-2.5 text-sm text-white/65 transition-colors hover:text-white${rowAlign}`}
         >
           <Phone size={16} className="shrink-0 text-[#F5C200]" />
-          09039661885
+          {SITE.phoneDisplay}
         </a>
       </li>
       <li>
         <a
-          href="tel:07052258764"
-          className={`flex items-center gap-2.5 text-sm text-white/65 hover:text-white transition-colors${rowAlign}`}
+          href={`tel:${SITE.whatsappRaw}`}
+          className={`flex items-center gap-2.5 text-sm text-white/65 transition-colors hover:text-white${rowAlign}`}
         >
           <Phone size={16} className="shrink-0 text-[#F5C200]" />
-          07052258764 (WhatsApp)
+          {SITE.whatsappDisplay} (WhatsApp)
         </a>
       </li>
       <li>
         <a
-          href="mailto:info.247sparkle@gmail.com"
-          className={`flex items-center gap-2.5 text-sm text-white/65 hover:text-white transition-colors${rowAlign}`}
+          href={SITE.emailHref}
+          className={`flex items-center gap-2.5 text-sm text-white/65 transition-colors hover:text-white${rowAlign}`}
         >
           <Mail size={16} className="shrink-0 text-[#F5C200]" />
-          info.247sparkle@gmail.com
+          {SITE.email}
         </a>
       </li>
       <li>
         <a
-          href="https://wa.me/2347052258764"
+          href={SITE.whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 mt-1 bg-[#25D366] text-white text-sm font-semibold px-4 py-2 rounded-lg hover:bg-[#1da851] transition-colors"
+          className="mt-1 inline-flex items-center gap-2 rounded-lg bg-[#25D366] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1da851]"
         >
           <MessageCircle size={15} />
           Chat on WhatsApp
@@ -206,13 +175,13 @@ function MobileFooterTabs() {
   const activeLabel = FOOTER_TABS.find((tab) => tab.id === activeTab)?.label ?? '';
 
   return (
-    <div className="md:hidden mt-10">
+    <div className="mt-10 md:hidden">
       <div
         role="tablist"
         aria-label="Footer sections"
         className="grid grid-cols-3 border-b border-white/10"
       >
-        {FOOTER_TABS?.map((tab, index) => {
+        {FOOTER_TABS.map((tab, index) => {
           const isActive = tab.id === activeTab;
           const isSelected = isActive && isOpen;
 
@@ -258,7 +227,7 @@ function MobileFooterTabs() {
         }`}
       >
         <div ref={contentRef} className="px-2 pb-1 pt-6 text-center">
-          <h4 className="font-bold text-sm tracking-widest uppercase text-[#F5C200] mb-4">
+          <h4 className="mb-4 text-sm font-bold uppercase tracking-widest text-[#F5C200]">
             {activeLabel}
           </h4>
           {activeTab === 'services' ? <ServicesList linkClassName="inline-block py-1" /> : null}
@@ -272,50 +241,57 @@ function MobileFooterTabs() {
   );
 }
 
+const FOOTER_LEGAL_LINKS = [
+  { label: 'Ordering & Payment Terms', href: '/policies#ordering' },
+  { label: 'Payment & Refund Terms', href: '/policies#payment-refund' },
+  { label: 'Privacy Policy', href: '/policies#privacy' },
+];
+
 export default function PublicFooter() {
   return (
     <footer className="bg-[#1A0A5E] text-white">
-      <div className="max-w-screen-2xl mx-auto px-6 lg:px-10 py-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+      <div className="mx-auto max-w-screen-2xl px-6 py-16 lg:px-10">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand */}
-          <div className="lg:col-span-1 text-center md:text-left">
-            <div className="flex items-center justify-center md:justify-start gap-2.5 mb-4">
+          <div className="text-center md:text-left lg:col-span-1">
+            <div className="mb-4 flex items-center justify-center gap-2.5 md:justify-start">
               <AppLogo width={196} height={52} showWordmark tone="dark" />
             </div>
-            <p className="text-sm text-white/65 leading-relaxed mb-5">
-              Otukpo&apos;s most reliable on-demand laundry, home cleaning and fumigation service.
-              Delivered to you clean, crisp, and right on time.
+            <p className="mb-3 text-sm font-semibold text-white/85">{SITE.tagline}</p>
+            <p className="mb-5 text-sm leading-relaxed text-white/65">
+              Laundry, home cleaning, office cleaning and fumigation in Otukpo, Benue State. Book
+              online, pay securely, track your order.
             </p>
-            <div className="flex items-center justify-center md:justify-start gap-3">
+            <div className="flex items-center justify-center gap-3 md:justify-start">
               <a
-                href="https://wa.me/2347052258764"
+                href={SITE.whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-9 h-9 rounded-lg bg-white/10 hover:bg-[#25D366] flex items-center justify-center transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 transition-colors hover:bg-[#25D366]"
                 aria-label="WhatsApp"
               >
                 <MessageCircle size={18} />
               </a>
               <a
-                href="#"
-                className="w-9 h-9 rounded-lg bg-white/10 hover:bg-[#E1306C] flex items-center justify-center transition-colors"
-                aria-label="Instagram"
+                href={SITE.phoneHref}
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 transition-colors hover:bg-[#F5C200] hover:text-[#1A0A5E]"
+                aria-label="Call 247Sparkle"
               >
-                <InstagramIcon size={18} />
+                <Phone size={18} />
               </a>
               <a
-                href="#"
-                className="w-9 h-9 rounded-lg bg-white/10 hover:bg-[#1877F2] flex items-center justify-center transition-colors"
-                aria-label="Facebook"
+                href={SITE.emailHref}
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 transition-colors hover:bg-[#F5C200] hover:text-[#1A0A5E]"
+                aria-label="Email 247Sparkle"
               >
-                <FacebookIcon size={18} />
+                <Mail size={18} />
               </a>
             </div>
           </div>
 
           {/* Services */}
           <div className="hidden md:block">
-            <h4 className="font-bold text-sm tracking-widest uppercase text-[#F5C200] mb-4">
+            <h4 className="mb-4 text-sm font-bold uppercase tracking-widest text-[#F5C200]">
               Services
             </h4>
             <ServicesList />
@@ -323,7 +299,7 @@ export default function PublicFooter() {
 
           {/* Quick Links */}
           <div className="hidden md:block">
-            <h4 className="font-bold text-sm tracking-widest uppercase text-[#F5C200] mb-4">
+            <h4 className="mb-4 text-sm font-bold uppercase tracking-widest text-[#F5C200]">
               Quick Links
             </h4>
             <QuickLinksList />
@@ -331,7 +307,7 @@ export default function PublicFooter() {
 
           {/* Contact */}
           <div className="hidden md:block">
-            <h4 className="font-bold text-sm tracking-widest uppercase text-[#F5C200] mb-4">
+            <h4 className="mb-4 text-sm font-bold uppercase tracking-widest text-[#F5C200]">
               Contact Us
             </h4>
             <ContactList />
@@ -341,20 +317,20 @@ export default function PublicFooter() {
         {/* Phone-only collapsible version of the three lists above */}
         <MobileFooterTabs />
 
-        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col md:flex-row items-center justify-between gap-4">
-          <p className="text-sm text-white/40 text-center md:text-left">
-            © 2026 247Sparkle Laundry & Cleaning Services. All rights reserved.
+        <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-8 md:flex-row">
+          <p className="text-center text-sm text-white/40 md:text-left">
+            © {new Date().getFullYear()} {SITE.legalName}. All rights reserved.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 md:gap-6">
-            <Link href="/" className="text-xs text-white/40 hover:text-white/70 transition-colors">
-              Privacy Policy
-            </Link>
-            <Link href="/" className="text-xs text-white/40 hover:text-white/70 transition-colors">
-              Terms of Service
-            </Link>
-            <Link href="/" className="text-xs text-white/40 hover:text-white/70 transition-colors">
-              Refund Policy
-            </Link>
+            {FOOTER_LEGAL_LINKS.map((link) => (
+              <Link
+                key={`footer-legal-${link.label.toLowerCase().replace(/\s+/g, '-')}`}
+                href={link.href}
+                className="text-xs text-white/40 transition-colors hover:text-white/70"
+              >
+                {link.label}
+              </Link>
+            ))}
           </div>
         </div>
       </div>
