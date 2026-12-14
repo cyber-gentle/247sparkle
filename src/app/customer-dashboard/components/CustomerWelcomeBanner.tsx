@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowRight, Sparkles, Shirt } from 'lucide-react';
+import { ArrowRight, Shirt } from 'lucide-react';
 
 export default function CustomerWelcomeBanner() {
   return (
@@ -39,7 +39,7 @@ export default function CustomerWelcomeBanner() {
         className="absolute bottom-5 right-5 hidden h-20 w-20 items-center justify-center rounded-3xl border border-white/15 bg-white/10 text-[#F5C200] min-[380px]:flex"
       >
         <Shirt size={38} />
-        <Sparkles size={18} className="absolute right-3 top-3" />
+        <Shirt size={18} className="absolute right-3 top-3" />
       </div>
     </section>
   );
