@@ -4,14 +4,13 @@ import { decodeImageBase64 } from '@/lib/image-bytes';
 import { isDojahConfigured, verifyNinWithSelfie } from '@/lib/dojah';
 
 /**
- * Liveness checks taken *during* signup, before the partner has an account.
+ * Liveness checks taken *during* signup, before the applicant has an account.
  *
- * The rider flow can verify itself after login because there is a rider row
- * to write a verdict onto. A person filling in the partner form has no row
- * yet, so this returns its findings to the caller and the signup route
- * persists them inside the same transaction that creates the account. A
- * verdict can therefore never attach to a partner row that failed to write,
- * and a failed write can never leave a verified account behind.
+ * A person filling in the partner or rider form has no row yet, so this
+ * returns its findings to the caller and the signup route persists them
+ * inside the same create that writes the account. A verdict can therefore
+ * never attach to a row that failed to write, and a failed write can never
+ * leave a verified account behind.
  *
  * Neither function throws. A provider outage becomes a stated reason, because
  * signup continues either way and the reason is what an admin acts on.
@@ -26,13 +25,6 @@ export type LivenessVerdict = {
   verifiedName?: string;
   /** 0–100 face-match score from Dojah. */
   score?: number;
-};
-
-export type CacVerdict = {
-  result: 'VERIFIED' | 'FAILED';
-  reason?: string;
-  /** Registered name exactly as the CAC returned it. */
-  companyName?: string;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -74,22 +66,21 @@ export function resetSignupAttempts(): void {
 }
 
 /**
- * Match a live selfie against the NIN the partner typed, and check the name
- * NIMC holds against the owner's name as entered.
+ * Match a live selfie against the NIN the applicant typed, and check the name
+ * NIMC holds against the name as entered.
  *
- * The name comparison uses the rider helper's bands through verifyNinWithSelfie,
- * so a partner is judged by the same threshold a rider is. A partner whose
- * claimed name does not match comes back REVIEW rather than FAILED when the
- * face itself matched: the mismatch may be a maiden name or a spelling, which
- * is a human's call to make, not a regex's.
+ * Every role is judged by the same bands through verifyNinWithSelfie. A
+ * claimed name that does not match comes back REVIEW rather than FAILED when
+ * the face itself matched: the mismatch may be a maiden name or a spelling,
+ * which is a human's call to make, not a regex's.
  */
-export async function checkPartnerLiveness(input: {
+export async function checkSignupLiveness(input: {
   nin: string;
   selfieBase64: string;
   claimedName: string;
 }): Promise<LivenessVerdict> {
   if (!isDojahConfigured()) {
-    logger.error('partner_liveness_unconfigured');
+    logger.error('signup_liveness_unconfigured');
     return { result: 'FAILED', reason: 'NOT_CONFIGURED' };
   }
 
@@ -115,7 +106,10 @@ export async function checkPartnerLiveness(input: {
   };
 }
 
-/** Provider faults cost the partner nothing, so they must not eat an attempt. */
+/**
+ * Provider faults are ours, not the applicant's: they cost nothing and must
+ * not be recorded as a failed attempt the applicant cannot have caused.
+ */
 export function isProviderFault(reason: string | undefined): boolean {
   if (!reason) return false;
   return /^(NETWORK_ERROR|UNAUTHORIZED|WALLET_EMPTY|RATE_LIMITED|HTTP_\d+|UNREADABLE_RESPONSE|UPSTREAM_ERROR|DOJAH_NOT_CONFIGURED|NOT_CONFIGURED)$/.test(
@@ -124,28 +118,31 @@ export function isProviderFault(reason: string | undefined): boolean {
 }
 
 /**
- * Store the selfie the partner actually took.
+ * Store the selfie the applicant actually took.
  *
- * This is the only photo of the owner we will have until an admin re-verifies,
- * so a failure here must not block signup — it is logged and signup carries on.
- * Returns null when storage is unavailable or simulated, rather than writing a
- * data: URI into a column that expects a CDN URL.
+ * This is the only photo of the person we will have until an admin
+ * re-verifies, so a failure here must not block signup — it is logged and
+ * signup carries on. Returns null when storage is unavailable or simulated,
+ * rather than writing a data: URI into a column that expects a CDN URL.
  */
-export async function storeSignupSelfie(selfieBase64: string): Promise<string | null> {
+export async function storeSignupSelfie(
+  selfieBase64: string,
+  subject: 'partners' | 'riders' = 'partners'
+): Promise<string | null> {
   const decoded = decodeImageBase64(selfieBase64);
   if (!decoded) {
-    logger.warn('partner_signup_selfie_not_an_image');
+    logger.warn('signup_selfie_not_an_image');
     return null;
   }
 
   if (!isCloudinaryConfigured()) {
-    logger.info('partner_signup_selfie_upload_skipped_unconfigured');
+    logger.info('signup_selfie_upload_skipped_unconfigured');
     return null;
   }
 
   try {
     const uploaded = await uploadImageBuffer(decoded.buffer, {
-      folder: '247sparkle/partners/signup-selfies',
+      folder: `247sparkle/${subject}/signup-selfies`,
       width: 400,
       height: 400,
       crop: 'fill',
@@ -154,14 +151,14 @@ export async function storeSignupSelfie(selfieBase64: string): Promise<string | 
     });
 
     if (uploaded.simulated || uploaded.url.startsWith('data:')) {
-      logger.info('partner_signup_selfie_upload_simulated');
+      logger.info('signup_selfie_upload_simulated');
       return null;
     }
 
-    logger.info('partner_signup_selfie_stored', { publicId: uploaded.publicId });
+    logger.info('signup_selfie_stored', { publicId: uploaded.publicId });
     return uploaded.url;
   } catch (error) {
-    logger.error('partner_signup_selfie_store_failed', { error });
+    logger.error('signup_selfie_store_failed', { error });
     return null;
   }
 }

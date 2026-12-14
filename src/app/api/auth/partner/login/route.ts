@@ -14,7 +14,9 @@ import {
 } from '@/lib/two-factor';
 
 const loginSchema = z.object({
-  email: z.string().email('Invalid email address'),
+  // Emails are stored lower-cased, so the lookup must be too — otherwise a
+  // capital letter at the start of the address cannot find its own account.
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
   password: z.string().min(1, 'Password is required'),
 });
 

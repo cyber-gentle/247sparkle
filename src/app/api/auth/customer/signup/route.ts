@@ -5,6 +5,12 @@ import prisma from '@/lib/db';
 import { signToken } from '@/lib/auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { customerSignupSchema } from '@/lib/customer-signup-validation';
+import { normalizePhone } from '@/lib/identity';
+import {
+  DUPLICATE_ACCOUNT_MESSAGE,
+  findExistingAccount,
+  isUniqueViolation,
+} from '@/lib/signup-identity';
 
 export async function POST(request: NextRequest) {
   const limited = await rateLimitRequest(request, 'auth', RATE_LIMIT_POLICIES.auth);
@@ -16,13 +22,17 @@ export async function POST(request: NextRequest) {
     // Validate input
     const validatedData = customerSignupSchema.parse(body);
 
-    // Check if user already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email: validatedData.email },
+    // One person, one account: a matching email or phone means an account
+    // already exists, whatever role it was opened for.
+    const phoneKey = normalizePhone(validatedData.phone);
+
+    const alreadyRegistered = await findExistingAccount({
+      email: validatedData.email,
+      phoneKey,
     });
 
-    if (existingUser) {
-      return NextResponse.json({ error: 'Email already registered' }, { status: 400 });
+    if (alreadyRegistered) {
+      return NextResponse.json({ error: DUPLICATE_ACCOUNT_MESSAGE }, { status: 409 });
     }
 
     // Hash password
@@ -34,6 +44,7 @@ export async function POST(request: NextRequest) {
         fullName: validatedData.fullName,
         email: validatedData.email,
         phone: validatedData.phone,
+        phoneKey,
         passwordHash,
         role: 'CUSTOMER',
         customer: {
@@ -76,6 +87,12 @@ export async function POST(request: NextRequest) {
 
     return response;
   } catch (error: any) {
+    // Two signups can pass the check above at the same moment; the unique
+    // indexes settle it. Same answer either way.
+    if (isUniqueViolation(error)) {
+      return NextResponse.json({ error: DUPLICATE_ACCOUNT_MESSAGE }, { status: 409 });
+    }
+
     console.error('Signup error:', error);
 
     if (error instanceof ZodError) {
