@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import AppImage from '@/components/ui/AppImage';
-import { ArrowRight, ChevronDown, Phone, ShieldCheck, MessageCircle } from 'lucide-react';
+import { ArrowRight, ChevronDown, Phone, ShieldCheck } from 'lucide-react';
 
 // Claims that are true pre-launch — no fabricated order counts or ratings.
 // When real numbers exist, swap them back in here.
@@ -23,6 +23,7 @@ function CountUpNumber({
   decimals?: number;
 }) {
   const [displayValue, setDisplayValue] = useState(0);
+  const wrapperRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -30,22 +31,52 @@ function CountUpNumber({
       return;
     }
 
-    const duration = 1400;
-    const start = performance.now();
+    const node = wrapperRef.current;
+    if (!node) return;
+
     let frameId = 0;
 
-    function animate(now: number) {
-      const progress = Math.min((now - start) / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplayValue(value * eased);
+    function run() {
+      const duration = 1800;
+      const start = performance.now();
 
-      if (progress < 1) {
-        frameId = requestAnimationFrame(animate);
+      function animate(now: number) {
+        const progress = Math.min((now - start) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        setDisplayValue(value * eased);
+
+        if (progress < 1) {
+          frameId = requestAnimationFrame(animate);
+        } else {
+          // Land exactly on the figure; easing can leave it a hair short.
+          setDisplayValue(value);
+        }
       }
+
+      frameId = requestAnimationFrame(animate);
     }
 
-    frameId = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frameId);
+    // Counting on mount means the animation plays behind the page load and is
+    // over before anyone looks. Tie it to the strip entering the viewport and
+    // let it replay on the way back, so the effect is actually seen.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          cancelAnimationFrame(frameId);
+          setDisplayValue(0);
+          run();
+        });
+      },
+      { threshold: 0.4 }
+    );
+
+    observer.observe(node);
+
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frameId);
+    };
   }, [value]);
 
   // Never round up mid-count: a stat that reads "21/7" on first paint looks
@@ -56,10 +87,12 @@ function CountUpNumber({
       : Math.floor(displayValue).toLocaleString('en-US');
 
   return (
-    <>
-      {formatted}
-      {suffix}
-    </>
+    <span ref={wrapperRef} className="tabular-nums" aria-label={`${value}${suffix}`} role="text">
+      <span aria-hidden="true">
+        {formatted}
+        {suffix}
+      </span>
+    </span>
   );
 }
 
@@ -162,20 +195,6 @@ export default function HeroSection() {
               </div>
             </div>
           ))}
-        </div>
-      </div>
-
-      {/* Trust badges — desktop only, kept quiet in the corners of the photograph. */}
-      <div className="pointer-events-none absolute right-6 top-28 z-10 hidden lg:block">
-        <div className="rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-md">
-          <div className="flex items-center gap-2">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-green-400" />
-            <span className="text-xs font-semibold text-white/85">Open 24/7</span>
-          </div>
-          <div className="mt-2 flex items-center gap-2">
-            <MessageCircle size={14} className="text-[#F5C200]" />
-            <span className="text-xs text-white/80">Call or WhatsApp anytime</span>
-          </div>
         </div>
       </div>
 
