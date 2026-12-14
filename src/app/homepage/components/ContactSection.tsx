@@ -44,22 +44,22 @@ export default function ContactSection() {
   };
 
   return (
-    <section id="contact" className="py-12 md:py-20 lg:py-28 bg-gray-50">
-      <div className="max-w-screen-2xl mx-auto px-6 lg:px-10">
-        <div className="text-center mb-8 md:mb-14">
-          <span className="text-xs font-bold tracking-widest uppercase text-[#CC0000] mb-3 block">
-            Get In Touch
+    <section id="contact" className="bg-white py-14 sm:py-20 lg:py-28">
+      <div className="mx-auto max-w-screen-2xl px-5 sm:px-6 lg:px-10">
+        <div className="mb-10 max-w-2xl sm:mb-14">
+          <span className="mb-3 block text-[11px] font-bold uppercase tracking-[0.14em] text-[#CC0000]">
+            Get in touch
           </span>
-          <h2 className="text-2xl md:text-3xl lg:text-4xl xl:text-5xl font-extrabold text-[#1A0A5E] mb-3 md:mb-4">
-            Contact Us
+          <h2 className="mb-3 text-balance text-[1.75rem] font-extrabold leading-tight tracking-[-0.01em] text-[#1A0A5E] sm:text-4xl lg:text-[2.85rem]">
+            Need a quote? Talk to us.
           </h2>
-          <p className="text-gray-500 max-w-xl mx-auto text-sm md:text-base">
-            Have a question or need a custom quote? We&apos;re always available — 24 hours a day, 7
+          <p className="text-[0.95rem] leading-relaxed text-slate-600 sm:text-base">
+            Have a question or need a custom quote? We answer calls and messages 24 hours a day, 7
             days a week.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-10 max-w-5xl mx-auto">
+        <div className="grid max-w-5xl grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-10">
           {/* Contact Info */}
           <div>
             <div className="space-y-3 md:space-y-5 mb-6 md:mb-8">
