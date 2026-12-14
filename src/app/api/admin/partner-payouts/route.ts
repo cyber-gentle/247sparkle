@@ -92,7 +92,8 @@ export async function POST(request: NextRequest) {
     const { action, day } = runSchema.parse(await request.json());
 
     if (action === 'RECONCILE') {
-      const reconciled = await reconcileOpenBatches();
+      // An admin nudging a stuck batch is releasing money; record them.
+      const reconciled = await reconcileOpenBatches(auth.session.userId);
       return NextResponse.json({ reconciled }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
