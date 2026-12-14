@@ -23,8 +23,7 @@ const STEPS = [
     number: '02',
     icon: CalendarCheck,
     title: 'Schedule a pickup',
-    description:
-      'Choose a convenient pickup time from your address. We offer flexible scheduling to fit your busy lifestyle.',
+    description: 'Pick the date and the pickup time that suits you. We collect from your address.',
     accent: '#1A0A5E',
   },
   {
@@ -32,15 +31,14 @@ const STEPS = [
     number: '03',
     icon: Truck,
     title: 'We collect your items',
-    description:
-      'Our professional rider picks up your items right from your door, at the time window you choose.',
+    description: 'A rider collects your items from your door at the time you chose.',
     accent: '#CC0000',
   },
   {
     id: 'step-process',
     number: '04',
     icon: Sparkles,
-    title: 'Professional processing',
+    title: 'Cleaning and processing',
     description:
       'Your items are handled with care using industry-leading equipment and eco-friendly products. Quality guaranteed.',
     accent: '#059669',
@@ -51,7 +49,7 @@ const STEPS = [
     icon: CreditCard,
     title: 'Secure payment',
     description:
-      'Pay safely via Paystack. We send you an invoice before delivery. No surprises, no hidden charges.',
+      'You get an invoice with the agreed price before we deliver. Pay by card through Paystack and keep the receipt. No cash needed, nothing added at the door.',
     accent: '#F5C200',
   },
   {
@@ -76,7 +74,7 @@ export default function HowItWorksSection() {
       <div className="mx-auto max-w-screen-2xl px-5 sm:px-6 lg:px-10">
         <div className="mb-10 max-w-2xl sm:mb-14">
           <span className="mb-3 block text-[11px] font-bold uppercase tracking-[0.14em] text-[#CC0000]">
-            Simple process
+            Booking to delivery
           </span>
           <h2 className="text-balance text-[1.75rem] font-extrabold leading-tight tracking-[-0.01em] text-[#1A0A5E] sm:text-4xl lg:text-[2.85rem]">
             How 247Sparkle works

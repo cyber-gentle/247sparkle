@@ -3,10 +3,10 @@ import AppImage from '@/components/ui/AppImage';
 import { CheckCircle2, Phone, MessageCircle } from 'lucide-react';
 
 const ABOUT_POINTS = [
-  'Consistent quality with attention to every detail',
-  'Effective cleaning methods that keep fabrics long-lasting',
-  'Trusted by Otukpo families and professionals',
-  'Indigenous Nigerian brand built for local needs',
+  'Fixed price agreed before pickup — no additions after',
+  'Washed, ironed and folded by our own trained staff',
+  'Insured against damage or loss while in our care',
+  'Built and run in Otukpo, for Otukpo',
 ];
 
 export default function AboutSection() {
@@ -42,7 +42,7 @@ export default function AboutSection() {
           {/* Content */}
           <div>
             <span className="mb-3 block text-[11px] font-bold uppercase tracking-[0.14em] text-[#CC0000]">
-              About us
+              Who we are
             </span>
             <h2 className="text-balance text-[1.75rem] font-extrabold leading-[1.15] tracking-[-0.01em] text-[#1A0A5E] sm:text-4xl lg:text-[2.6rem]">
               Proudly indigenous. <span className="text-[#CC0000]">Reliably excellent.</span>
@@ -50,18 +50,18 @@ export default function AboutSection() {
 
             <div className="mt-4 space-y-3 text-[0.95rem] leading-relaxed text-slate-600 sm:text-base">
               <p>
-                247Sparkle is a proudly indigenous brand delivering reliable, high-quality laundry
-                and cleaning tailored to everyday Nigerian life — washing, professional cleaning,
-                and convenient pickup and delivery that give you back your time.
+                247Sparkle washes, irons and cleans for households and offices across Otukpo. You
+                book a pickup, we collect from your door, and we bring everything back clean and
+                folded on the date you chose.
               </p>
               <p>
-                Our approach is simple: consistent quality, attention to detail, and satisfaction at
-                every touchpoint. Whether it&apos;s daily wear, office outfits, or special fabrics,
-                every item is handled with care.
+                Every order is washed and sorted by our own staff, not passed to a contractor. We
+                handle daily wear, office outfits and delicate fabric the same way: separated,
+                washed to the care label, and checked before it goes back in the bag.
               </p>
               <p className="font-medium text-[#1A0A5E]">
-                With 247Sparkle you don&apos;t just get a service — you get peace of mind, knowing
-                your laundry is in trusted hands.
+                You pay through Paystack and get a receipt for every order. Nothing is charged
+                without a price you have already agreed to.
               </p>
             </div>
 

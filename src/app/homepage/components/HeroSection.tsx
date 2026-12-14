@@ -114,7 +114,7 @@ export default function HeroSection() {
       <div className="absolute inset-0 z-0">
         <AppImage
           src="/images/bg-image.jpeg"
-          alt="A bright laundry room with a stack of freshly folded towels and professional equipment"
+          alt="A bright laundry room with an ironing board, folded towels and washing machines"
           fill
           priority
           /* On a phone the crop is a narrow vertical slice; centring it puts the
@@ -153,8 +153,8 @@ export default function HeroSection() {
           </h1>
 
           <p className="mt-4 max-w-lg text-[0.98rem] leading-relaxed text-white/85 sm:text-lg">
-            Professional laundry, home cleaning, office cleaning and fumigation — picked up from
-            your door and delivered back on time. Pay securely by card, no cash needed.
+            Laundry, home cleaning, office cleaning and fumigation — picked up from your door and
+            delivered back on time. Pay securely by card, no cash needed.
           </p>
 
           {/* CTAs */}

@@ -18,7 +18,8 @@ const TRUST_ITEMS = [
     id: 'trust-insured',
     icon: Shield,
     title: 'Insured Items',
-    description: 'Every item in our care is insured. We handle your clothes like they are our own.',
+    description:
+      'Every item in our care is insured against damage or loss. Report it and we open a claim.',
   },
   {
     id: 'trust-availability',
@@ -29,8 +30,9 @@ const TRUST_ITEMS = [
   {
     id: 'trust-time',
     icon: Clock,
-    title: 'On-time, Every Time',
-    description: 'We deliver within the promised time window. Your schedule is respected, always.',
+    title: 'On Time',
+    description:
+      "We deliver on the date and time you booked. If we can't, we tell you before the deadline, not after.",
   },
   {
     id: 'trust-secure',
@@ -48,14 +50,14 @@ export default function TrustSection() {
         {/* Header */}
         <div className="mb-10 max-w-2xl sm:mb-14">
           <span className="mb-3 block text-[11px] font-bold uppercase tracking-[0.14em] text-[#F5C200]">
-            Why choose us
+            What you are guaranteed
           </span>
           <h2 className="text-balance text-[1.75rem] font-extrabold leading-tight tracking-[-0.01em] text-white sm:text-4xl lg:text-[2.85rem]">
             The 247Sparkle difference
           </h2>
           <p className="mt-3 text-[0.95rem] leading-relaxed text-white/70 sm:text-base">
-            Not just a cleaning service — a trusted partner in keeping your home, clothes and
-            workspace in order.
+            What you get on every order: a fixed price before we start, a receipt, a named rider you
+            can call, and insurance on everything we carry.
           </p>
         </div>
 
