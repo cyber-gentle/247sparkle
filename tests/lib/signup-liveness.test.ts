@@ -24,12 +24,12 @@ const JPEG_BASE64 =
 import { isDojahConfigured, verifyNinWithSelfie } from '@/lib/dojah';
 import { isCloudinaryConfigured, uploadImageBuffer } from '@/lib/cloudinary';
 import {
-  checkPartnerLiveness,
+  checkSignupLiveness,
   isProviderFault,
   noteSignupAttempt,
   resetSignupAttempts,
   storeSignupSelfie,
-} from '@/lib/partner-liveness';
+} from '@/lib/signup-liveness';
 
 describe('partner signup liveness', () => {
   beforeEach(() => {
@@ -93,7 +93,7 @@ describe('partner signup liveness', () => {
         fullName: 'Jane Ada Partner',
       });
 
-      const verdict = await checkPartnerLiveness({
+      const verdict = await checkSignupLiveness({
         nin: '12345678901',
         selfieBase64: JPEG_BASE64,
         claimedName: 'Jane Partner',
@@ -112,7 +112,7 @@ describe('partner signup liveness', () => {
         reason: 'NAME_MISMATCH: registry says "Jane Ada Partner"',
       });
 
-      const verdict = await checkPartnerLiveness({
+      const verdict = await checkSignupLiveness({
         nin: '12345678901',
         selfieBase64: JPEG_BASE64,
         claimedName: 'Jane Partner',
@@ -130,7 +130,7 @@ describe('partner signup liveness', () => {
         reason: 'NO_RECORD',
       });
 
-      const verdict = await checkPartnerLiveness({
+      const verdict = await checkSignupLiveness({
         nin: '12345678901',
         selfieBase64: JPEG_BASE64,
         claimedName: 'Jane Partner',
@@ -143,7 +143,7 @@ describe('partner signup liveness', () => {
     it('never calls Dojah when it is not configured, and says so', async () => {
       vi.mocked(isDojahConfigured).mockReturnValue(false);
 
-      const verdict = await checkPartnerLiveness({
+      const verdict = await checkSignupLiveness({
         nin: '12345678901',
         selfieBase64: JPEG_BASE64,
         claimedName: 'Jane Partner',

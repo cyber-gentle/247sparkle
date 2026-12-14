@@ -7,7 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import ProviderApplicationShell from '@/components/ProviderApplicationShell';
-import LivenessCapture from '@/components/partner/LivenessCapture';
+import LivenessCapture from '@/components/signup/LivenessCapture';
 import AddressAutocomplete from '@/components/AddressAutocomplete';
 import PasswordField, { PASSWORD_MIN_LENGTH } from '@/components/ui/PasswordField';
 import {

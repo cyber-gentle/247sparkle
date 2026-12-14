@@ -5,11 +5,17 @@ import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { partnerSignupRequestSchema } from '@/lib/provider-signup-validation';
 import { verifyCompany } from '@/lib/dojah';
 import {
-  checkPartnerLiveness,
+  checkSignupLiveness,
   isProviderFault,
   noteSignupAttempt,
   storeSignupSelfie,
-} from '@/lib/partner-liveness';
+} from '@/lib/signup-liveness';
+import { normalizePhone, tryFingerprintNin } from '@/lib/identity';
+import {
+  DUPLICATE_ACCOUNT_MESSAGE,
+  findExistingAccount,
+  isUniqueViolation,
+} from '@/lib/signup-identity';
 
 export async function POST(request: NextRequest) {
   const limited = await rateLimitRequest(request, 'auth', RATE_LIMIT_POLICIES.auth);
@@ -29,13 +35,19 @@ export async function POST(request: NextRequest) {
     }
     const validatedData = parsed.data;
 
-    // Check if user already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email: validatedData.email },
+    // One person, one account: a matching email, phone number or NIN means an
+    // account already exists, whatever role it was opened for.
+    const phoneKey = normalizePhone(validatedData.phone);
+    const ninFingerprint = tryFingerprintNin(validatedData.nin);
+
+    const alreadyRegistered = await findExistingAccount({
+      email: validatedData.email,
+      phoneKey,
+      ninFingerprint,
     });
 
-    if (existingUser) {
-      return NextResponse.json({ error: 'Email already registered' }, { status: 400 });
+    if (alreadyRegistered) {
+      return NextResponse.json({ error: DUPLICATE_ACCOUNT_MESSAGE }, { status: 409 });
     }
 
     // Both registry checks run before a single row is written. The owner is
@@ -43,7 +55,7 @@ export async function POST(request: NextRequest) {
     // is proven registered by its CAC number. Neither proves the owner *owns*
     // that business — the basic CAC endpoint returns no directors — so an admin
     // still makes that call at approval.
-    const attempt = noteSignupAttempt(validatedData.email.toLowerCase());
+    const attempt = noteSignupAttempt(validatedData.email);
     if (!attempt.allowed) {
       return NextResponse.json(
         {
@@ -54,7 +66,7 @@ export async function POST(request: NextRequest) {
     }
 
     const [liveness, company] = await Promise.all([
-      checkPartnerLiveness({
+      checkSignupLiveness({
         nin: validatedData.nin,
         selfieBase64: validatedData.selfie,
         claimedName: validatedData.ownerName,
@@ -97,13 +109,15 @@ export async function POST(request: NextRequest) {
     // Hash password
     const passwordHash = await hash(validatedData.password, 12);
 
-    const selfieUrl = await storeSignupSelfie(validatedData.selfie);
+    const selfieUrl = await storeSignupSelfie(validatedData.selfie, 'partners');
 
     const user = await prisma.user.create({
       data: {
         fullName: validatedData.businessName,
         email: validatedData.email,
         phone: validatedData.phone,
+        phoneKey,
+        ninFingerprint,
         passwordHash,
         role: 'PARTNER',
         partner: {
@@ -155,6 +169,12 @@ export async function POST(request: NextRequest) {
       { status: 201 }
     );
   } catch (error: any) {
+    // Two signups can pass the check above at the same moment; the unique
+    // indexes are what actually settles it. Same answer either way.
+    if (isUniqueViolation(error)) {
+      return NextResponse.json({ error: DUPLICATE_ACCOUNT_MESSAGE }, { status: 409 });
+    }
+
     console.error('Partner signup error:', error);
     return NextResponse.json({ error: 'Partner signup failed' }, { status: 500 });
   }

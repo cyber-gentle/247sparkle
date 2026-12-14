@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import prisma from '@/lib/db';
+import { normalizePhone } from '@/lib/identity';
+import { DUPLICATE_ACCOUNT_MESSAGE, isUniqueViolation } from '@/lib/signup-identity';
 
 const updateProfileSchema = z.object({
   fullName: z.string().min(2),
-  email: z.string().email(),
-  phone: z.string().min(10),
+  email: z.string().trim().toLowerCase().email(),
+  phone: z
+    .string()
+    .trim()
+    .refine((value) => normalizePhone(value) !== null, {
+      message: 'Enter a valid Nigerian mobile number, e.g. 08012345678',
+    }),
 });
 
 export async function GET(request: NextRequest) {
@@ -64,6 +71,9 @@ export async function PUT(request: NextRequest) {
         fullName: validatedData.fullName,
         email: validatedData.email,
         phone: validatedData.phone,
+        // The unique keys have to move with the fields they are derived from,
+        // or a later signup would not see this number as taken.
+        phoneKey: normalizePhone(validatedData.phone),
       },
       select: {
         fullName: true,
@@ -74,6 +84,11 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ customer: updatedUser });
   } catch (error) {
+    // The new number or email belongs to another account.
+    if (isUniqueViolation(error)) {
+      return NextResponse.json({ error: DUPLICATE_ACCOUNT_MESSAGE }, { status: 409 });
+    }
+
     console.error('Update profile error:', error);
     return NextResponse.json({ error: 'Failed to update profile' }, { status: 500 });
   }

@@ -6,7 +6,9 @@ import { createPasswordResetToken, PASSWORD_RESET_TTL_MINUTES } from '@/lib/pass
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 
 const forgotPasswordSchema = z.object({
-  email: z.string().email('Invalid email address'),
+  // Emails are stored lower-cased, so the lookup must be too — otherwise a
+  // capital letter at the start of the address cannot find its own account.
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
 });
 
 // The response is identical whether or not the email is registered, so the

@@ -54,6 +54,8 @@ describe('provider signup submission safeguards', () => {
       email: 'rider@example.com',
       phone: '08012345678',
       address: '14 Upu Road, Otukpo',
+      nin: '12345678901',
+      selfie: SELFIE,
     };
     const partnerBase = {
       businessName: 'Sparkle Laundry Hub',
@@ -61,7 +63,9 @@ describe('provider signup submission safeguards', () => {
       email: 'partner@example.com',
       phone: '08012345678',
       address: '24 Commercial Avenue, Otukpo',
-      ownerPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/owner.jpg',
+      nin: '12345678901',
+      selfie: SELFIE,
+      cacNumber: '1261103',
       openingTime: '08:00',
       closingTime: '18:00',
     };
@@ -189,22 +193,80 @@ describe('provider signup submission safeguards', () => {
     ).toBe(false);
   });
 
-  it('accepts valid rider signup with facePhotoUrl', () => {
+  it('accepts a rider signup carrying a live selfie and a NIN', () => {
     const result = riderSignupSchema.safeParse({
       fullName: 'John Rider',
       email: 'rider@example.com',
       phone: '08012345678',
       address: '14 Upu Road, Otukpo',
-      facePhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/sample.jpg',
+      nin: '12345678901',
+      selfie: SELFIE,
       password: 'password123',
       confirmPassword: 'password123',
     });
 
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.facePhotoUrl).toBe(
-        'https://res.cloudinary.com/demo/image/upload/v1/sample.jpg'
+      expect(result.data.nin).toBe('12345678901');
+      // The upload is gone: there is one image, and the camera took it.
+      expect('facePhotoUrl' in result.data).toBe(false);
+    }
+  });
+
+  it('requires a rider selfie and a NIN, as partner signup does', () => {
+    const base = {
+      fullName: 'John Rider',
+      email: 'rider@example.com',
+      phone: '08012345678',
+      address: '14 Upu Road, Otukpo',
+      password: 'password123',
+      confirmPassword: 'password123',
+    };
+
+    const missing = riderSignupSchema.safeParse(base);
+    expect(missing.success).toBe(false);
+    if (!missing.success) {
+      const messages = missing.error.issues.map((i) => i.message);
+      expect(messages).toContain('NIN is required');
+      expect(messages).toContain('Take a live selfie to continue');
+    }
+  });
+
+  it('refuses a phone that is not a Nigerian mobile number', () => {
+    const result = riderSignupSchema.safeParse({
+      fullName: 'John Rider',
+      email: 'rider@example.com',
+      phone: '12345',
+      address: '14 Upu Road, Otukpo',
+      nin: '12345678901',
+      selfie: SELFIE,
+      password: 'password123',
+      confirmPassword: 'password123',
+    });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.map((i) => i.message)).toContain(
+        'Enter a valid Nigerian mobile number, e.g. 08012345678'
       );
+    }
+  });
+
+  it('accepts the phone formats people actually type, and stores the email lower-cased', () => {
+    const result = riderSignupSchema.safeParse({
+      fullName: 'John Rider',
+      email: '  Rider@Example.COM ',
+      phone: '+234 801 234 5678',
+      address: '14 Upu Road, Otukpo',
+      nin: '12345678901',
+      selfie: SELFIE,
+      password: 'password123',
+      confirmPassword: 'password123',
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.email).toBe('rider@example.com');
     }
   });
 
