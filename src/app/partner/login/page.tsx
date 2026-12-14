@@ -16,7 +16,7 @@ import {
   Clock,
   Smartphone,
 } from 'lucide-react';
-import { toast, Toaster } from 'sonner';
+import { toast } from 'sonner';
 import PortalAuthShell from '@/components/auth/PortalAuthShell';
 import PasswordField from '@/components/ui/PasswordField';
 
@@ -151,7 +151,6 @@ export default function PartnerLoginPage() {
       switchHref="/partner/signup"
       switchLabel="New to 247Sparkle? Sign up →"
     >
-      <Toaster position="top-center" richColors />
       {twoFactorToken ? (
         <form onSubmit={submitTwoFactorCode} className="space-y-5">
           <div className="rounded-xl bg-[#1A0A5E]/5 border border-[#1A0A5E]/10 p-4">

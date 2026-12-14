@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Toaster } from 'sonner';
 import CustomerSidebar from './components/CustomerSidebar';
 import CustomerTopbar from './components/CustomerTopbar';
 import { CustomerMobileNav } from '@/components/portal/CustomerMobileNav';
@@ -72,7 +71,6 @@ export default function CustomerDashboardPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      <Toaster position="top-center" richColors />
       <CustomerMobileNav />
 
       {/* Sidebar */}
