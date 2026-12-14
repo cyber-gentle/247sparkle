@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import React, { type ReactNode } from 'react';
-import { ArrowLeft, CheckCircle2, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ShieldCheck, type LucideIcon } from 'lucide-react';
 import AppLogo from '@/components/ui/AppLogo';
 
 export interface AuthFeature {
@@ -94,7 +94,7 @@ export default function PortalAuthShell({
           {/* Info panel */}
           <div className="animate-slide-up">
             <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#F5C200]/40 bg-[#F5C200]/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.18em] text-[#F5C200]">
-              <Sparkles size={13} />
+              <ShieldCheck size={13} />
               {portal}
             </p>
             <h1 className="text-4xl font-extrabold leading-tight tracking-[-0.03em] text-white lg:text-5xl">

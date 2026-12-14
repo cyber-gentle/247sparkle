@@ -53,8 +53,8 @@ const SERVICES = [
     subtitle: 'Pest Control & Certification',
     description:
       'Licensed treatment for homes and offices, carried out by certified technicians. You get a certificate on completion, verifiable on our site.',
-    image: '/images/fumigation-service.jpg',
-    imageAlt: 'Fumigation technician in protective clothing spraying a treatment',
+    image: '/images/fumigation-home.jpg',
+    imageAlt: 'Two fumigation technicians in protective coveralls treating a bright living room',
     imagePosition: 'center',
     accent: '#059669',
     tags: ['Licensed', 'Safe & Effective', 'Certificate Included'],

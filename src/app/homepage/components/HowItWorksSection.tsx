@@ -3,7 +3,7 @@ import {
   PackageSearch,
   CalendarCheck,
   Truck,
-  Sparkles,
+  WashingMachine,
   CreditCard,
   CheckCircle,
 } from 'lucide-react';
@@ -31,16 +31,16 @@ const STEPS = [
     number: '03',
     icon: Truck,
     title: 'We collect your items',
-    description: 'A rider collects your items from your door at the time you chose.',
+    description: 'A rider collects your items from your door at the time you booked.',
     accent: '#CC0000',
   },
   {
     id: 'step-process',
     number: '04',
-    icon: Sparkles,
+    icon: WashingMachine,
     title: 'Cleaning and processing',
     description:
-      'Your items are handled with care using industry-leading equipment and eco-friendly products. Quality guaranteed.',
+      'Our staff wash, dry, iron and fold every item, checking each piece as it is bagged.',
     accent: '#059669',
   },
   {
@@ -57,8 +57,7 @@ const STEPS = [
     number: '06',
     icon: CheckCircle,
     title: 'Fresh delivery',
-    description:
-      'Your perfectly cleaned, folded items arrive at your door on time, every time. Sit back and enjoy the convenience.',
+    description: 'We bring everything back clean and folded on the delivery date on your order.',
     accent: '#1A0A5E',
   },
 ];

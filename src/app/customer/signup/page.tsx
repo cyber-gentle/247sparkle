@@ -5,15 +5,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { type FieldErrors, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Mail,
-  Phone,
-  Sparkles,
-  UserRound,
-  AlertCircle,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Mail, Phone, UserRound, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import PasswordField, { PASSWORD_MIN_LENGTH } from '@/components/ui/PasswordField';
 import {
@@ -117,7 +109,7 @@ export default function CustomerSignupPage() {
             </Link>
 
             <div className="mb-8 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5C200] text-[#1A0A5E] shadow-gold">
-              <Sparkles size={26} />
+              <CheckCircle2 size={26} />
             </div>
 
             <p className="mb-2 text-xs font-bold uppercase tracking-[0.2em] text-[#F5C200]">
@@ -152,7 +144,7 @@ export default function CustomerSignupPage() {
                   <circle cx="330" cy="29" r="6" fill="#F5C200" />
                 </svg>
                 <div className="absolute left-3 top-[52px] flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F5C200] text-[#1A0A5E] shadow-[0_14px_30px_rgba(245,194,0,0.2)]">
-                  <Sparkles size={22} />
+                  <CheckCircle2 size={22} />
                 </div>
                 <div className="absolute right-3 top-2 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-[#F5C200]">
                   <CheckCircle2 size={22} />

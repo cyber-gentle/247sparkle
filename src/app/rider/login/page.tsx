@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Mail, AlertCircle, Zap, CheckCircle2, TrendingUp, Shield, Clock } from 'lucide-react';
+import { Mail, AlertCircle, Bike, CheckCircle2, TrendingUp, Shield, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import PortalAuthShell from '@/components/auth/PortalAuthShell';
 import PasswordField from '@/components/ui/PasswordField';
@@ -70,7 +70,7 @@ export default function RiderLoginPage() {
   return (
     <PortalAuthShell
       portal="Rider Portal"
-      icon={Zap}
+      icon={Bike}
       title="Welcome Back, Rider!"
       description="Login to access available jobs, track your earnings, and manage your deliveries."
       cardTitle="Rider Login"
