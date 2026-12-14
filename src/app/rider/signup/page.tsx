@@ -7,7 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import ProviderApplicationShell from '@/components/ProviderApplicationShell';
-import ImageUploadField from '@/components/ImageUploadField';
+import LivenessCapture from '@/components/signup/LivenessCapture';
 import AddressAutocomplete from '@/components/AddressAutocomplete';
 import PasswordField, { PASSWORD_MIN_LENGTH } from '@/components/ui/PasswordField';
 import { riderSignupSchema, type RiderSignupFormData } from '@/lib/provider-signup-validation';
@@ -52,6 +52,11 @@ export default function RiderSignupPage() {
     formState: { errors },
   } = useForm<RiderSignupFormData>({
     resolver: zodResolver(riderSignupSchema),
+    defaultValues: {
+      address: '',
+      nin: '',
+      selfie: '',
+    },
     mode: 'onBlur',
     reValidateMode: 'onChange',
     shouldFocusError: true,
@@ -195,16 +200,17 @@ export default function RiderSignupPage() {
               />
             </div>
             <div className="sm:col-span-2">
-              <ImageUploadField
-                id="facePhoto"
-                label="Passport / Face photo"
-                description="Upload a clear front-facing photograph for identity verification and rider badge."
-                value={watch('facePhotoUrl') || ''}
-                onChange={(url) =>
-                  setValue('facePhotoUrl', url, { shouldValidate: true, shouldDirty: true })
+              <LivenessCapture
+                nin={watch('nin') || ''}
+                selfie={watch('selfie') || null}
+                onNinChange={(value) =>
+                  setValue('nin', value, { shouldValidate: true, shouldDirty: true })
                 }
-                folder="247sparkle/riders"
-                error={errors.facePhotoUrl?.message}
+                onSelfieChange={(value) =>
+                  setValue('selfie', value || '', { shouldValidate: true, shouldDirty: true })
+                }
+                ninError={errors.nin?.message}
+                selfieError={errors.selfie?.message}
               />
             </div>
           </div>

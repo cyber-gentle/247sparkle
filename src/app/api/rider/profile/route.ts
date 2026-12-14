@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { normalizePhone } from '@/lib/identity';
+import { DUPLICATE_ACCOUNT_MESSAGE, isUniqueViolation } from '@/lib/signup-identity';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 
 const updateProfileSchema = z.object({
   fullName: z.string().min(2),
-  phone: z.string().min(10),
+  phone: z
+    .string()
+    .trim()
+    .refine((value) => normalizePhone(value) !== null, {
+      message: 'Enter a valid Nigerian mobile number, e.g. 08012345678',
+    }),
   address: z.string().min(5),
   facePhotoUrl: z.string().optional(),
   bankName: z.string().optional(),
@@ -70,6 +77,9 @@ export async function PUT(request: NextRequest) {
       data: {
         fullName: validatedData.fullName,
         phone: validatedData.phone,
+        // The unique key has to move with the field it is derived from, or a
+        // later signup would not see this number as taken.
+        phoneKey: normalizePhone(validatedData.phone),
       },
     });
 
@@ -87,6 +97,11 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ rider });
   } catch (error) {
+    // The new number belongs to another account.
+    if (isUniqueViolation(error)) {
+      return NextResponse.json({ error: DUPLICATE_ACCOUNT_MESSAGE }, { status: 409 });
+    }
+
     console.error('Update rider profile error:', error);
     return NextResponse.json({ error: 'Failed to update profile' }, { status: 500 });
   }

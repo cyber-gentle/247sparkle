@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizePhone } from '@/lib/identity';
 
 export const riderSignupSchema = z
   .object({
@@ -10,19 +11,36 @@ export const riderSignupSchema = z
     email: z
       .string()
       .trim()
+      .toLowerCase()
       .min(1, 'Email address is required')
       .email('Enter a valid email address'),
     phone: z
       .string()
       .trim()
       .min(1, 'Phone number is required')
-      .min(10, 'Phone number must be at least 10 characters'),
+      // A phone number identifies one person now, so it has to be a real
+      // mobile number rather than any ten characters. Every format people
+      // type is accepted; normalizePhone reduces them all to 234XXXXXXXXXX.
+      .refine((value) => normalizePhone(value) !== null, {
+        message: 'Enter a valid Nigerian mobile number, e.g. 08012345678',
+      }),
     address: z
       .string()
       .trim()
       .min(1, 'Pickup-area address is required')
       .min(5, 'Pickup-area address must be at least 5 characters'),
-    facePhotoUrl: z.string().trim().optional().or(z.literal('')),
+    // Same approach as partner signup: a live selfie checked against the NIN,
+    // not an upload that a file picker can fill with any photo of anybody.
+    nin: z
+      .string({ error: 'NIN is required' })
+      .trim()
+      .min(1, 'NIN is required')
+      .regex(/^\d{11}$/, 'Enter your 11-digit NIN'),
+    selfie: z
+      .string({ error: 'Take a live selfie to continue' })
+      .trim()
+      .min(100, 'Take a live selfie to continue')
+      .max(8_000_000, 'That image is too large'),
     password: z
       .string()
       .min(1, 'Password is required')
@@ -51,13 +69,16 @@ export const partnerSignupSchema = z
     email: z
       .string()
       .trim()
+      .toLowerCase()
       .min(1, 'Email address is required')
       .email('Enter a valid email address'),
     phone: z
       .string()
       .trim()
       .min(1, 'Phone number is required')
-      .min(10, 'Phone number must be at least 10 digits'),
+      .refine((value) => normalizePhone(value) !== null, {
+        message: 'Enter a valid Nigerian mobile number, e.g. 08012345678',
+      }),
     address: z
       .string()
       .trim()

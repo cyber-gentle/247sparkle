@@ -8,11 +8,11 @@ type CameraState = 'idle' | 'starting' | 'live' | 'denied' | 'error';
 /**
  * NIN and a live selfie, captured inside the signup form.
  *
- * The rider flow submits for itself because it has an endpoint and a session.
- * A partner signing up has neither, so this component owns only the parts that
- * need a camera and a browser: it collects the NIN and the frame, and hands
- * both to the form through onChange. The form submits everything together, so
- * the verdict and the account are written in one request.
+ * An applicant signing up has no account and no session, so this component
+ * owns only the parts that need a camera and a browser: it collects the NIN
+ * and the frame, and hands both to the form through onChange. The form
+ * submits everything together, so the verdict and the account are written in
+ * one request.
  *
  * The capture is taken from the camera, not a file picker. A still photo of
  * somebody else cannot be produced while the camera is open, which is the
@@ -79,7 +79,7 @@ export default function LivenessCapture({
 
     const context = canvas.getContext('2d');
     if (!context) return;
-    // The exact frame the partner saw is what gets sent, so the preview and
+    // The exact frame the applicant saw is what gets sent, so the preview and
     // the payload cannot disagree.
     context.drawImage(video, 0, 0, width, height);
 
@@ -98,7 +98,7 @@ export default function LivenessCapture({
       <div className="flex items-start gap-2">
         <ShieldCheck className="mt-0.5 shrink-0 text-[#1A0A5E]" size={18} />
         <div>
-          <p className="text-sm font-bold text-slate-900">Verify the owner</p>
+          <p className="text-sm font-bold text-slate-900">Verify your identity</p>
           <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
             We match a live photo to your NIN so the person applying is the person we approve. This
             happens as you submit — it takes a few seconds.
@@ -120,7 +120,7 @@ export default function LivenessCapture({
           maxLength={11}
           value={nin}
           // Digits only, so a pasted "1234-5678-901" does not fail validation
-          // for a reason the partner cannot see.
+          // for a reason the applicant cannot see.
           onChange={(event) => onNinChange(event.target.value.replace(/\D/g, '').slice(0, 11))}
           placeholder="11 digits"
           aria-invalid={!!ninError}
