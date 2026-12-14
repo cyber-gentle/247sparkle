@@ -5,7 +5,12 @@ import { useEffect, useState } from 'react';
 
 type Quotation = {
   id: string;
-  serviceType: 'office_cleaning' | 'office_fumigation' | 'commercial_fumigation';
+  serviceType:
+    | 'home_cleaning'
+    | 'office_cleaning'
+    | 'office_fumigation'
+    | 'commercial_fumigation'
+    | 'general_inquiry';
   contactName: string;
   businessName?: string;
   address: string;
