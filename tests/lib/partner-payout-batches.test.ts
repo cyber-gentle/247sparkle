@@ -271,6 +271,88 @@ describe('end-of-day partner payout batches', () => {
     expect(result).toEqual({ checked: 1, settled: 1 });
   });
 
+  it('records who released the money when reconciliation settles a batch', async () => {
+    db.partnerPayoutBatch.findMany.mockResolvedValue([{ id: 'batch-1', reference: 'ref' }]);
+    paystack.verifyTransfer.mockResolvedValue({
+      status: true,
+      data: { status: 'success', reference: 'ref', transfer_code: 'TRF_1' },
+    });
+    const tx = {
+      partnerPayoutBatch: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(batch({ status: 'PAID' })),
+      },
+      commission: { updateMany: vi.fn() },
+      auditLog: { create: vi.fn() },
+    };
+    db.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
+
+    await reconcileOpenBatches('admin-1');
+
+    // A batch normally leaves sendPartnerBatch still PROCESSING, so this is
+    // the audit entry that accompanies the money actually being released.
+    expect(tx.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'PARTNER_BATCH_PAID',
+        userId: 'admin-1',
+      }),
+    });
+  });
+
+  it('leaves the cron reconciliation unattributed', async () => {
+    db.partnerPayoutBatch.findMany.mockResolvedValue([{ id: 'batch-1', reference: 'ref' }]);
+    paystack.verifyTransfer.mockResolvedValue({
+      status: true,
+      data: { status: 'success', reference: 'ref', transfer_code: 'TRF_1' },
+    });
+    const tx = {
+      partnerPayoutBatch: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(batch({ status: 'PAID' })),
+      },
+      commission: { updateMany: vi.fn() },
+      auditLog: { create: vi.fn() },
+    };
+    db.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
+
+    await reconcileOpenBatches(null);
+
+    expect(tx.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: 'PARTNER_BATCH_PAID', userId: null }),
+    });
+  });
+
+  it('credits the admin when the transfer settles synchronously', async () => {
+    db.partnerPayoutBatch.findUnique.mockResolvedValue(batch());
+    db.partnerPayoutBatch.update.mockResolvedValue(batch({ status: 'PROCESSING' }));
+    paystack.createTransferRecipient.mockResolvedValue({
+      status: true,
+      data: { recipient_code: 'RCP_1' },
+    });
+    paystack.initiateTransfer.mockResolvedValue({
+      status: true,
+      data: { status: 'success', reference: 'ref', transfer_code: 'TRF_1' },
+    });
+    const tx = {
+      partnerPayoutBatch: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        findUniqueOrThrow: vi.fn().mockResolvedValue(batch({ status: 'PAID' })),
+      },
+      commission: { updateMany: vi.fn() },
+      auditLog: { create: vi.fn() },
+    };
+    db.$transaction.mockImplementation(async (fn: (t: typeof tx) => unknown) => fn(tx));
+
+    await sendPartnerBatch('batch-1', 'admin-1');
+
+    expect(tx.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'PARTNER_BATCH_PAID',
+        userId: 'admin-1',
+      }),
+    });
+  });
+
   it('uses a UTC day boundary', () => {
     expect(businessDay(new Date('2026-12-07T23:59:00Z')).toISOString()).toBe(
       '2026-12-07T00:00:00.000Z'

@@ -546,8 +546,14 @@ export async function runEndOfDayPayouts(day = new Date(), actorUserId?: string 
 /**
  * Reconcile every batch still awaiting confirmation. Called by the cron and
  * available to admins for a manual nudge.
+ *
+ * The actor matters here: a batch usually leaves sendPartnerBatch still
+ * PROCESSING (Paystack does not always settle synchronously), so this is the
+ * call that actually marks it PAID and releases the money. Omitting the actor
+ * would make the settled audit entry anonymous for the common path and only
+ * attributable for the rare synchronous one.
  */
-export async function reconcileOpenBatches() {
+export async function reconcileOpenBatches(actorUserId?: string | null) {
   const open = await prisma.partnerPayoutBatch.findMany({
     where: { status: { in: ['PROCESSING', 'PENDING'] }, reference: { not: null } },
     select: { id: true, reference: true },
@@ -559,7 +565,7 @@ export async function reconcileOpenBatches() {
     try {
       const verified = await verifyTransfer(batch.reference);
       if (verified.data.status === 'success') {
-        await settlePartnerBatch(batch.id, verified.data, null);
+        await settlePartnerBatch(batch.id, verified.data, actorUserId ?? null);
         void sendBatchPayoutReceipt(batch.id);
         settled += 1;
       } else if (verified.data.status === 'failed' || verified.data.status === 'reversed') {

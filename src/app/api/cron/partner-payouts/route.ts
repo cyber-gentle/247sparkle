@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
     const runDate = day ? new Date(`${day}T12:00:00Z`) : new Date();
 
     // Settle anything still in flight before starting a new run.
-    const reconciliation = await reconcileOpenBatches();
+    const reconciliation = await reconcileOpenBatches(null);
     const { batchDate, result } = await runEndOfDayPayouts(runDate, null);
 
     return NextResponse.json(
