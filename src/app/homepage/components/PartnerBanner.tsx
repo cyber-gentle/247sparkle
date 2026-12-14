@@ -24,7 +24,7 @@ export default function PartnerBanner() {
             </h2>
             <p className="mx-auto mb-8 mt-3 max-w-xl text-[0.95rem] leading-relaxed text-white/70 sm:mb-10 sm:text-base">
               Are you a laundry business or looking to earn as a delivery rider in Otukpo? Join our
-              growing network and access a steady stream of customers from day one.
+              network and take on orders from customers who have already paid.
             </p>
 
             {/* Two Partner Cards */}
@@ -38,8 +38,8 @@ export default function PartnerBanner() {
                   Register as a Laundry Business
                 </h3>
                 <p className="text-white/60 text-sm mb-4 md:mb-5 leading-relaxed">
-                  List your shop on the 247Sparkle platform. We send you overflow orders and handle
-                  customer acquisition — you focus on cleaning.
+                  Take overflow laundry orders from our platform. Customers are already booked and
+                  paid, so you collect, clean and get paid per order.
                 </p>
                 <Link
                   href="/partner/signup"

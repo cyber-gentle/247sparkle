@@ -244,7 +244,7 @@ export default function TestimonialsSection() {
         {/* Header */}
         <div className="mb-10 text-center sm:mb-14">
           <span className="mb-3 block text-[11px] font-bold uppercase tracking-[0.14em] text-[#CC0000]">
-            Testimonials
+            Customer feedback
           </span>
           <h2 className="mb-3 text-balance text-[1.75rem] font-extrabold leading-tight tracking-[-0.01em] text-[#1A0A5E] sm:text-4xl lg:text-[2.85rem]">
             What our customers say
