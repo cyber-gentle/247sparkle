@@ -9,6 +9,9 @@ interface AddressAutocompleteProps {
   label?: string;
   value: string;
   onChange: (value: string) => void;
+  // Lets the form mark the field touched, so validation runs on blur even
+  // though the value itself is written through onChange.
+  onBlur?: () => void;
   placeholder?: string;
   error?: string;
   required?: boolean;
@@ -44,6 +47,7 @@ export default function AddressAutocomplete({
   label,
   value,
   onChange,
+  onBlur,
   placeholder = 'e.g. 14 Upu Road, GRA, Otukpo',
   error,
   required = false,
@@ -85,6 +89,7 @@ export default function AddressAutocomplete({
           rows={rows}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
           placeholder={placeholder}
           disabled={disabled}
           aria-invalid={ariaInvalid || !!error}

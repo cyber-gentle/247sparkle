@@ -7,7 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import ProviderApplicationShell from '@/components/ProviderApplicationShell';
-import ImageUploadField from '@/components/ImageUploadField';
+import LivenessCapture from '@/components/partner/LivenessCapture';
 import AddressAutocomplete from '@/components/AddressAutocomplete';
 import PasswordField, { PASSWORD_MIN_LENGTH } from '@/components/ui/PasswordField';
 import {
@@ -61,7 +61,9 @@ export default function PartnerSignupPage() {
   } = useForm<PartnerSignupFormData>({
     resolver: zodResolver(partnerSignupSchema),
     defaultValues: {
-      ownerPhotoUrl: '',
+      address: '',
+      nin: '',
+      selfie: '',
       cacNumber: '',
     },
     mode: 'onBlur',
@@ -70,6 +72,11 @@ export default function PartnerSignupPage() {
   });
 
   const passwordValue = watch('password') || '';
+
+  // Declared before the controlled input so the resolver sees the field at
+  // all: a value written only through setValue never registers, and its errors
+  // then surface as Zod's raw text instead of the message we wrote.
+  const addressField = register('address');
 
   const toggleDay = (day: string) => {
     setDaysError('');
@@ -230,6 +237,8 @@ export default function PartnerSignupPage() {
                 onChange={(val) =>
                   setValue('address', val, { shouldValidate: true, shouldDirty: true })
                 }
+                onBlur={() => addressField.onBlur({} as never)}
+                name={addressField.name}
                 placeholder="Full shop address in Otukpo (e.g. 24 Commercial Avenue)"
                 error={errors.address?.message}
                 aria-invalid={!!errors.address}
@@ -239,17 +248,17 @@ export default function PartnerSignupPage() {
               />
             </div>
             <div className="sm:col-span-2">
-              <ImageUploadField
-                id="ownerPhoto"
-                label="Owner / Manager photo"
-                description="Upload a photo of the business owner or branch manager for partner verification."
-                value={watch('ownerPhotoUrl') || ''}
-                onChange={(url) =>
-                  setValue('ownerPhotoUrl', url, { shouldValidate: true, shouldDirty: true })
+              <LivenessCapture
+                nin={watch('nin') || ''}
+                selfie={watch('selfie') || null}
+                onNinChange={(value) =>
+                  setValue('nin', value, { shouldValidate: true, shouldDirty: true })
                 }
-                folder="247sparkle/partners"
-                error={errors.ownerPhotoUrl?.message}
-                required
+                onSelfieChange={(value) =>
+                  setValue('selfie', value || '', { shouldValidate: true, shouldDirty: true })
+                }
+                ninError={errors.nin?.message}
+                selfieError={errors.selfie?.message}
               />
             </div>
             <div className="sm:col-span-2">
@@ -257,7 +266,7 @@ export default function PartnerSignupPage() {
                 htmlFor="cacNumber"
                 className="mb-1.5 block text-sm font-semibold text-slate-700"
               >
-                CAC registration number (optional)
+                CAC registration number
               </label>
               <input
                 {...register('cacNumber')}
@@ -269,9 +278,8 @@ export default function PartnerSignupPage() {
                 className={fieldClass(!!errors.cacNumber)}
               />
               <p className="mt-1.5 text-xs text-slate-500">
-                Your RC or BN number from the Corporate Affairs Commission. We check it against the
-                CAC register before your shop goes live. You can add it later if you don&apos;t have
-                it to hand.
+                Your RC or BN number from the Corporate Affairs Commission. We look it up before
+                your application is submitted, so the business name has to match the register.
               </p>
               {errors.cacNumber?.message ? (
                 <p className="mt-1 text-xs font-medium text-red-600">{errors.cacNumber.message}</p>
