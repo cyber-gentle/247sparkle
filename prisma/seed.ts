@@ -2,6 +2,7 @@ import { PrismaClient } from '@prisma/client';
 import { hash } from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { nairaToKobo } from '../src/lib/money';
+import { normalizePhone } from '../src/lib/identity';
 
 const prisma = new PrismaClient();
 
@@ -27,6 +28,7 @@ async function main() {
         fullName: 'Admin User',
         email: adminEmail,
         phone: '09039661885',
+        phoneKey: normalizePhone('09039661885'),
         passwordHash: adminPassword,
         role: 'ADMIN',
       },
@@ -127,6 +129,7 @@ async function main() {
       fullName: 'Adaeze Okonkwo',
       email: 'customer@test.com',
       phone: '09012345678',
+      phoneKey: normalizePhone('09012345678'),
       passwordHash: demoPassword,
       role: 'CUSTOMER',
     },
@@ -169,6 +172,7 @@ async function main() {
       fullName: 'Tunde Afolayan',
       email: 'customer2@test.com',
       phone: '08034567890',
+      phoneKey: normalizePhone('08034567890'),
       passwordHash: demoPassword,
       role: 'CUSTOMER',
     },
@@ -207,6 +211,7 @@ async function main() {
       fullName: 'Test Rider',
       email: 'rider@test.com',
       phone: '08087654321',
+      phoneKey: normalizePhone('08087654321'),
       passwordHash: riderPassword,
       role: 'RIDER',
       rider: {
