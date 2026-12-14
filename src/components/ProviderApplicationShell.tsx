@@ -34,28 +34,29 @@ export default function ProviderApplicationShell({
   children,
 }: ProviderApplicationShellProps) {
   return (
-    <main className="min-h-screen bg-slate-50 px-5 py-6 text-slate-900 sm:px-8 sm:py-12">
-      <div className="mx-auto w-full max-w-6xl">
-        <header className="mb-5 flex items-center justify-between gap-4 sm:mb-10">
+    <main className="min-h-screen bg-slate-50 px-5 py-6 text-slate-900 sm:px-8 sm:py-12 lg:flex lg:h-screen lg:min-h-0 lg:flex-col lg:py-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col lg:min-h-0 lg:flex-1">
+        <header className="mb-5 flex shrink-0 items-center justify-between gap-4 sm:mb-10 lg:mb-6">
           <Link
             href="/"
             className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 transition-colors hover:text-[#1A0A5E]"
           >
             <ArrowLeft size={16} />
-            Back to Home
+            Back<span className="hidden sm:inline">&nbsp;to Home</span>
           </Link>
           <AppLogo height={38} showWordmark />
           <Link
             href={loginHref}
             className="text-right text-sm font-semibold text-[#1A0A5E] transition-colors hover:text-[#120843]"
           >
-            {loginLabel}
+            <span className="sm:hidden">Sign in</span>
+            <span className="hidden sm:inline">{loginLabel}</span>
           </Link>
         </header>
 
-        <div className="grid items-start gap-5 sm:gap-8 lg:grid-cols-[0.85fr_1.15fr] lg:gap-12">
+        <div className="grid items-start gap-5 sm:gap-8 lg:min-h-0 lg:flex-1 lg:grid-cols-[0.85fr_1.15fr] lg:gap-12">
           {/* Brand showcase panel */}
-          <aside className="public-card public-card-accent isolate !border-[#1A0A5E] !bg-[#1A0A5E] text-white shadow-[0_30px_80px_rgba(26,10,94,0.28)] lg:sticky lg:top-8">
+          <aside className="public-card public-card-accent isolate !border-[#1A0A5E] !bg-[#1A0A5E] text-white shadow-[0_30px_80px_rgba(26,10,94,0.28)] lg:h-full">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -102,7 +103,7 @@ export default function ProviderApplicationShell({
           </aside>
 
           {/* Application form card with brand gradient accent */}
-          <section className="public-card public-card-accent">
+          <section className="public-card public-card-accent lg:max-h-full lg:min-h-0 lg:overflow-y-auto lg:[scrollbar-gutter:stable]">
             <div className="public-card-body p-5 sm:p-8">
               <div className="border-b border-slate-200 pb-5">
                 <div className="flex items-start gap-3">
