@@ -10,7 +10,7 @@ const SERVICES = [
     title: 'Laundry',
     subtitle: 'Wash, Iron & Fold',
     description:
-      'Professional care for all fabrics. From everyday wear to delicate Agbada and lace — clean, fresh, and perfectly pressed.',
+      'Everyday wear, office outfits, Agbada and lace — separated, washed to the care label, ironed and folded. Billed per item from ₦500.',
     image: '/images/bg-image.jpeg',
     imageAlt: 'Modern laundry room with washing machines and clean clothes',
     imagePosition: 'center',
@@ -24,7 +24,7 @@ const SERVICES = [
     title: 'Home Cleaning',
     subtitle: 'Residential Deep Clean',
     description:
-      'Thorough, professional cleaning of bedrooms, kitchens, bathrooms, and living areas. Your home, spotless every time.',
+      'Bedrooms, kitchen, bathrooms and living areas, cleaned top to bottom. Fixed price agreed before the visit, equipment included.',
     image: '/images/home_cleaning__2__.jpeg',
     imageAlt: 'A bathroom being deep cleaned during a residential home cleaning visit',
     imagePosition: 'center',
@@ -38,9 +38,9 @@ const SERVICES = [
     title: 'Office Cleaning',
     subtitle: 'Commercial Spaces',
     description:
-      'Pristine workspaces for better productivity. Professional cleaning for offices and corporate environments, scheduled around your business hours.',
+      'We clean after hours or before opening, so your team walks into a fresh office. Priced per visit or on a monthly contract.',
     image: '/images/Office_cleaning.jpeg',
-    imageAlt: 'Clean modern office space after professional cleaning service',
+    imageAlt: 'Office staff cleaning a modern workspace',
     imagePosition: 'center',
     accent: '#CC0000',
     tags: ['Commercial', 'Scheduled', 'Customized Plans'],
@@ -52,9 +52,9 @@ const SERVICES = [
     title: 'Fumigation',
     subtitle: 'Pest Control & Certification',
     description:
-      'Licensed fumigation service for homes and offices. Certified professionals using safe, effective methods. Certificate issued upon completion.',
-    image: '/images/fumigation-service.jpg',
-    imageAlt: 'Fumigation technician in protective clothing spraying a treatment',
+      'Licensed treatment for homes and offices, carried out by certified technicians. You get a certificate on completion, verifiable on our site.',
+    image: '/images/fumigation-home.jpg',
+    imageAlt: 'Two fumigation technicians in protective coveralls treating a bright living room',
     imagePosition: 'center',
     accent: '#059669',
     tags: ['Licensed', 'Safe & Effective', 'Certificate Included'],
@@ -74,14 +74,14 @@ export default function ServicesSection() {
         {/* Header */}
         <div className="mb-10 max-w-2xl sm:mb-14">
           <span className="mb-3 block text-[11px] font-bold uppercase tracking-[0.14em] text-[#CC0000]">
-            Complete solutions
+            What we do
           </span>
           <h2 className="text-balance text-[1.75rem] font-extrabold leading-tight tracking-[-0.01em] text-[#1A0A5E] sm:text-4xl lg:text-[2.85rem]">
-            One app for all your cleaning needs
+            Laundry, cleaning and fumigation — one number to call
           </h2>
           <p className="mt-3 text-[0.95rem] leading-relaxed text-slate-600 sm:text-base">
-            Laundry, your home, your office, or pest control — handled with the same professional
-            care and attention to detail.
+            Four services, one crew, one bill. Every one comes with a price agreed upfront and a
+            receipt when it is done.
           </p>
         </div>
 

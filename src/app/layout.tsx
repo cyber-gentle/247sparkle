@@ -30,6 +30,16 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
+        {/*
+          One toaster for the whole app. Nine pages used to mount their own
+          on top of this one; sonner's toast store is global, so a single
+          message rendered in every mounted position at once (a "Signed out"
+          toast was visible in three places during one redirect).
+
+          Widths are pinned because sonner's default is a fixed 356px box:
+          fine on desktop, wider than a 320px phone can show. The top offset
+          clears the fixed navbar on public pages.
+        */}
         <Toaster position="top-center" richColors />
         {children}
       </body>

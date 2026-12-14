@@ -10,7 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Check,
-  Sparkles,
+  ListChecks,
   ShieldCheck,
   Calendar,
   Clock,
@@ -322,7 +322,7 @@ export default function CustomerNewOrderPage() {
         {/* Header */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 text-[#CC0000] text-xs font-bold uppercase tracking-wider mb-2">
-            <Sparkles size={14} /> Quick & Seamless Booking
+            <ListChecks size={14} /> Quick & Seamless Booking
           </div>
           <h1 className="text-3xl font-extrabold text-[#1A0A5E]">Create a New Order</h1>
           <p className="text-sm text-slate-500 mt-1">
@@ -420,7 +420,7 @@ export default function CustomerNewOrderPage() {
                 />
                 <div className="ml-4">
                   <span className="font-bold text-slate-700 flex items-center gap-2">
-                    <Sparkles size={16} className="text-[#F5C200]" /> Home / Office Cleaning
+                    <ListChecks size={16} className="text-[#F5C200]" /> Home / Office Cleaning
                   </span>
                   <p className="text-xs text-slate-500 mt-1">
                     Deep cleaning tailored to your space. (Priced on request via quotation form).

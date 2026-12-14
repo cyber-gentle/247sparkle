@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
-import { MapPin, Sparkles } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 
 interface AddressAutocompleteProps {
   id?: string;
@@ -106,7 +106,7 @@ export default function AddressAutocomplete({
       {showLandmarks && (
         <div className="pt-1">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 mb-1.5">
-            <Sparkles size={12} className="text-amber-500" />
+            <MapPin size={12} className="text-amber-500" />
             <span>Otukpo landmark quick-select:</span>
           </div>
           <div className="flex flex-wrap gap-1.5">

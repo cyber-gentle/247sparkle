@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { usePathname } from 'next/navigation';
-import { Toaster } from 'sonner';
 import PortalShell from '@/components/portal/PortalShell';
 import CustomerSidebar from '@/app/customer-dashboard/components/CustomerSidebar';
 import { CustomerMobileNav } from '@/components/portal/CustomerMobileNav';
@@ -37,7 +36,6 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
         />
       )}
     >
-      <Toaster position="top-center" richColors />
       <div className="pb-24 lg:pb-0">{children}</div>
       <CustomerMobileNav />
     </PortalShell>

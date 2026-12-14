@@ -16,7 +16,7 @@ import {
   Copy,
   Check,
 } from 'lucide-react';
-import { toast, Toaster } from 'sonner';
+import { toast } from 'sonner';
 import PortalAuthShell from '@/components/auth/PortalAuthShell';
 import PasswordField from '@/components/ui/PasswordField';
 
@@ -218,8 +218,6 @@ export default function AdminLoginPage() {
         text: 'For enhanced security, administrator sign-in is routed through the Partner Portal.',
       }}
     >
-      <Toaster position="top-center" richColors />
-
       {!twoFactor && (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           <div>

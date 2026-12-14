@@ -125,7 +125,7 @@ function SubmitForm({ onSubmitted }: { onSubmitted: () => void }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="bg-white rounded-2xl border border-slate-100 shadow-card p-5 md:p-6 max-w-2xl space-y-4 text-left"
+      className="bg-white rounded-2xl border border-slate-100 shadow-card p-5 md:p-6 max-w-2xl mx-auto space-y-4 text-left"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <input
@@ -242,9 +242,9 @@ export default function TestimonialsSection() {
     <section className="bg-[#F7F6FB] py-14 sm:py-20 lg:py-28">
       <div className="mx-auto max-w-screen-2xl px-5 sm:px-6 lg:px-10">
         {/* Header */}
-        <div className="mb-10 max-w-2xl sm:mb-14">
+        <div className="mb-10 text-center sm:mb-14">
           <span className="mb-3 block text-[11px] font-bold uppercase tracking-[0.14em] text-[#CC0000]">
-            Testimonials
+            Customer feedback
           </span>
           <h2 className="mb-3 text-balance text-[1.75rem] font-extrabold leading-tight tracking-[-0.01em] text-[#1A0A5E] sm:text-4xl lg:text-[2.85rem]">
             What our customers say

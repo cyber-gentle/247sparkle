@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { usePathname } from 'next/navigation';
-import { Toaster } from 'sonner';
 import PortalShell from '@/components/portal/PortalShell';
 import AdminSidebar from '@/app/admin-dashboard/components/AdminSidebar';
 
@@ -35,7 +34,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         />
       )}
     >
-      <Toaster position="bottom-right" richColors />
       {children}
     </PortalShell>
   );
