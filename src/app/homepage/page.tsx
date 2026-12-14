@@ -1,5 +1,4 @@
 import React from 'react';
-import { Toaster } from 'sonner';
 import PublicNavbar from '@/components/PublicNavbar';
 import PublicFooter from '@/components/PublicFooter';
 import FloatingActionButtons from '@/components/FloatingActionButtons';
@@ -15,7 +14,6 @@ import ContactSection from './components/ContactSection';
 export default function HomepagePage() {
   return (
     <>
-      <Toaster position="bottom-right" richColors />
       <PublicNavbar />
       <FloatingActionButtons />
       <main>
