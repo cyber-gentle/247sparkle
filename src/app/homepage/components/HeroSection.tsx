@@ -120,7 +120,12 @@ export default function HeroSection() {
           /* On a phone the crop is a narrow vertical slice; centring it puts the
              photo's painted wall lettering directly behind the headline.
              Biasing downward lands on the machines and baskets instead. */
-          className="object-cover object-[62%_78%] lg:object-[72%_center]"
+          /* At 1440x900 the photo must be cropped vertically (it renders
+             1440x1196). The painted "247" occupies only rows 77-315, so a
+             centred crop slices the numerals off the top edge. Pinning to the
+             top keeps the whole sign in frame; the horizontal bias only
+             matters on narrow screens, where the crop is the other way. */
+          className="object-cover object-[62%_78%] lg:object-[70%_0%]"
           sizes="100vw"
         />
         {/* Legibility: heavy on the left where the text sits, clearing toward the photograph. */}
