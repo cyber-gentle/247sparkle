@@ -87,6 +87,25 @@ describe('Admin manual rider assignment', () => {
     });
   });
 
+  it('refuses a drop-off order: the customer brings and collects it, so no rider is needed', async () => {
+    db.rider.findUnique.mockResolvedValue({ id: 'rider-1', approvalStatus: 'APPROVED' });
+    db.order.findUnique.mockResolvedValue({
+      id: 'order-1',
+      paymentStatus: 'PAID',
+      status: 'PAID_UNASSIGNED',
+      riderId: null,
+      serviceType: 'LAUNDRY',
+      pickupOption: 'PARTNER_DROPOFF',
+    });
+
+    const response = await assignRider(request('order-1', 'rider-1'), params('order-1'));
+    const data = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(data.error).toMatch(/drop-off/i);
+    expect(orderIntegrity.assignRiderToPaidOrder).not.toHaveBeenCalled();
+  });
+
   it('offers the job: the rider must accept before the order moves', async () => {
     db.rider.findUnique.mockResolvedValue({ id: 'rider-1', approvalStatus: 'APPROVED' });
     db.order.findUnique.mockResolvedValue({

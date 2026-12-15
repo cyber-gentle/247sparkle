@@ -109,6 +109,16 @@ describe('expirePartnerResponses', () => {
     expect(db.order.updateMany).toHaveBeenCalledTimes(1);
   });
 
+  it('asks for a drop-off shop, not a pickup one, when a drop-off order has nobody left', async () => {
+    db.order.findMany.mockResolvedValue([
+      { ...overdueOrder(), serviceType: 'LAUNDRY', pickupOption: 'PARTNER_DROPOFF' },
+    ]);
+
+    await expirePartnerResponses(NOW);
+
+    expect(alerts.raiseAdminAttention).toHaveBeenCalledWith('order-1', 'NO_PARTNER_FOR_DROPOFF');
+  });
+
   it('leaves an order alone when the partner accepts mid-sweep', async () => {
     db.order.findMany.mockResolvedValue([overdueOrder()]);
     // the conditional update matches nothing: they answered first

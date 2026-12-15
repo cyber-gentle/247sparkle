@@ -28,7 +28,9 @@ const permittedTransitions: Record<OrderStatus, readonly OrderStatus[]> = {
   PENDING: [],
   // A paid order forks by service type: laundry awaits a rider; on-site
   // services are scheduled for a team visit.
-  PAID_UNASSIGNED: ['RIDER_ASSIGNED', 'SCHEDULED', 'CANCELLED'],
+  // IN_CLEANING straight from payment is the drop-off route (the shop receives
+  // the items itself). transitionPaidOrder refuses it for any other order.
+  PAID_UNASSIGNED: ['RIDER_ASSIGNED', 'SCHEDULED', 'IN_CLEANING', 'CANCELLED'],
   RIDER_ASSIGNED: ['PICKED_UP', 'CANCELLED'],
   SCHEDULED: ['IN_PROGRESS', 'CANCELLED'],
   PICKED_UP: ['IN_CLEANING', 'CANCELLED'],

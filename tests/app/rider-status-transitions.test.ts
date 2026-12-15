@@ -100,6 +100,46 @@ describe('Rider order status transitions (/api/orders/[id]/status)', () => {
     );
   });
 
+  it('will not send an ordinary order from payment straight into cleaning', async () => {
+    authLib.requireRole.mockResolvedValue({
+      ok: true,
+      session: { userId: 'admin-user', email: 'admin@test', role: 'ADMIN' },
+    });
+    db.order.findUnique.mockResolvedValue(
+      sampleOrder({
+        status: 'PAID_UNASSIGNED',
+        riderId: null,
+        rider: null,
+        pickupOption: 'HOME_PICKUP',
+      })
+    );
+
+    const response = await updateOrderStatus(postRequest({ status: 'IN_CLEANING' }), routeParams());
+
+    expect(response.status).toBe(409);
+    expect(orderIntegrity.transitionPaidOrder).not.toHaveBeenCalled();
+  });
+
+  it('lets an admin receive a drop-off order into cleaning', async () => {
+    authLib.requireRole.mockResolvedValue({
+      ok: true,
+      session: { userId: 'admin-user', email: 'admin@test', role: 'ADMIN' },
+    });
+    db.order.findUnique.mockResolvedValue(
+      sampleOrder({
+        status: 'PAID_UNASSIGNED',
+        riderId: null,
+        rider: null,
+        pickupOption: 'PARTNER_DROPOFF',
+      })
+    );
+    orderIntegrity.transitionPaidOrder.mockResolvedValue({ id: 'order-1', status: 'IN_CLEANING' });
+
+    const response = await updateOrderStatus(postRequest({ status: 'IN_CLEANING' }), routeParams());
+
+    expect(response.status).toBe(200);
+  });
+
   it('refuses to move an order whose rider was offered the job but has not accepted', async () => {
     db.order.findUnique.mockResolvedValue(
       sampleOrder({ status: 'RIDER_ASSIGNED', riderAcceptedAt: null })

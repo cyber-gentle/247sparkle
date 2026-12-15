@@ -3,6 +3,7 @@ import prisma from '@/lib/db';
 import { requireSession } from '@/lib/api-auth';
 import { RIDER_TASK_FEE_NAIRA } from '@/lib/commission-rates';
 import { getCustomerOrderStatus, getCustomerProgressStage } from '@/lib/customer-order-status';
+import { isDropoffOrder } from '@/lib/dropoff';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireSession(request);
@@ -109,6 +110,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             deliveryAddress: order.deliveryAddress,
             scheduledDate: order.scheduledDate,
             scheduledTime: order.scheduledTime,
+            // Drop-off: the customer is the one moving the items, so they need
+            // to know where. The shop is shown only once it has accepted; until
+            // then it can still decline and the address would change.
+            isDropoff: isDropoffOrder(order),
+            dropoffShop:
+              isDropoffOrder(order) && order.partner && order.partnerAcceptedAt
+                ? {
+                    businessName: order.partner.businessName,
+                    address: order.partner.address,
+                    phone: order.partner.user.phone,
+                    openingTime: order.partner.openingTime,
+                    closingTime: order.partner.closingTime,
+                  }
+                : null,
             rider: order.rider
               ? { fullName: order.rider.user.fullName, phone: order.rider.user.phone }
               : null,
