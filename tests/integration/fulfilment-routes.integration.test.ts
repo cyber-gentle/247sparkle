@@ -71,7 +71,7 @@ describe('database-backed rider fulfilment routes', () => {
     const other = await createRider({ fullName: 'Other Rider' });
     await prisma.order.update({
       where: { id: order.id },
-      data: { riderId: assigned.rider.id, status: 'RIDER_ASSIGNED' },
+      data: { riderId: assigned.rider.id, status: 'RIDER_ASSIGNED', riderAcceptedAt: new Date() },
     });
 
     const pickedUp = await updateOrderStatus(
