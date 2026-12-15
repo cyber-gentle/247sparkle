@@ -96,6 +96,11 @@ export default function CustomerOrdersPage() {
     if (statusFilter !== 'ALL') {
       filtered = filtered.filter((order) => {
         const category = getCustomerOrderStatus(order.status, order.serviceType);
+        // "Completed" covers every finished order, however it ended: delivered
+        // by a rider, collected from a shop, or a service visit that was done.
+        if (statusFilter === 'COMPLETED') {
+          return ['DELIVERED', 'COLLECTED', 'COMPLETED'].includes(category);
+        }
         return category === statusFilter;
       });
     }
@@ -191,7 +196,7 @@ export default function CustomerOrdersPage() {
               options={[
                 { value: 'ALL', label: 'All statuses' },
                 { value: 'IN_PROGRESS', label: 'In progress' },
-                { value: 'DELIVERED', label: 'Delivered' },
+                { value: 'COMPLETED', label: 'Completed' },
                 { value: 'CANCELLED', label: 'Cancelled' },
               ]}
             />

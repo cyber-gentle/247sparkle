@@ -103,7 +103,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           order: {
             id: order.id,
             serviceType: order.serviceType,
-            status: getCustomerOrderStatus(order.status, order.serviceType),
+            status: getCustomerOrderStatus(order.status, order.serviceType, order.pickupOption),
             progressStage: getCustomerProgressStage(order.status),
             paymentStatus: order.paymentStatus,
             paystackReference: order.paystackReference,

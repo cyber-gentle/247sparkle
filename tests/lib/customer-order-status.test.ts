@@ -23,4 +23,34 @@ describe('customer-visible order status', () => {
     expect(getCustomerOrderStatus('something-new')).toBe('UNKNOWN');
     expect(CUSTOMER_ORDER_STATUS_LABELS.UNKNOWN).toBe('Status unavailable');
   });
+
+  describe('drop-off orders', () => {
+    it('says a finished drop-off was collected, because nothing was delivered', () => {
+      expect(getCustomerOrderStatus('COMPLETED', 'LAUNDRY', 'PARTNER_DROPOFF')).toBe('COLLECTED');
+      expect(CUSTOMER_ORDER_STATUS_LABELS.COLLECTED).toBe('Collected');
+    });
+
+    it('keeps "Delivered" for every order a rider brought back', () => {
+      expect(getCustomerOrderStatus('COMPLETED', 'LAUNDRY', 'HOME_PICKUP')).toBe('DELIVERED');
+      expect(getCustomerOrderStatus('COMPLETED', 'LAUNDRY', null)).toBe('DELIVERED');
+      expect(getCustomerOrderStatus('COMPLETED', 'LAUNDRY')).toBe('DELIVERED');
+    });
+
+    it('does not turn a finished service visit into a collection', () => {
+      expect(getCustomerOrderStatus('COMPLETED', 'FUMIGATION', 'PARTNER_DROPOFF')).toBe(
+        'COMPLETED'
+      );
+    });
+
+    it('survives the pages feeding an already-grouped value back in', () => {
+      expect(getCustomerOrderStatus('COLLECTED', 'LAUNDRY')).toBe('COLLECTED');
+      expect(getCustomerOrderStatus('collected', 'LAUNDRY')).toBe('COLLECTED');
+    });
+
+    it('does not change how an order in progress is grouped', () => {
+      expect(getCustomerOrderStatus('OUT_FOR_DELIVERY', 'LAUNDRY', 'PARTNER_DROPOFF')).toBe(
+        'IN_PROGRESS'
+      );
+    });
+  });
 });
