@@ -88,6 +88,17 @@ function formatNaira(kobo: number): string {
   return `₦${koboToNaira(kobo).toLocaleString('en-NG')}`;
 }
 
+/**
+ * An order still waiting for this shop's accept/decline. It is unanswered from
+ * the moment it is routed until the shop answers — including after the items
+ * have already been handed over and the order is in cleaning.
+ */
+function needsShopAnswer(order: { status: string; partnerAcceptedAt?: string | null }) {
+  return (
+    (order.status === 'PICKED_UP' || order.status === 'IN_CLEANING') && !order.partnerAcceptedAt
+  );
+}
+
 const ORDER_STATUS_COLORS: Record<string, string> = {
   RIDER_ASSIGNED: 'bg-blue-100 text-blue-700',
   PICKED_UP: 'bg-indigo-100 text-indigo-700',
@@ -305,12 +316,8 @@ export default function PartnerDashboardPage() {
   const isApproved = partner?.approvalStatus === 'APPROVED';
 
   // Home summary: what needs an answer, what's ready, and today's money.
-  const ordersAwaitingAnswer = activeOrders.filter(
-    (order) => order.status === 'PICKED_UP' && !order.partnerAcceptedAt
-  );
-  const ordersReadyForPickup = activeOrders.filter(
-    (order) => order.status === 'IN_CLEANING' && order.partnerAcceptedAt && order.canMarkReady
-  );
+  const ordersAwaitingAnswer = activeOrders.filter((order) => needsShopAnswer(order));
+  const ordersReadyForPickup = activeOrders.filter((order) => order.canMarkReady);
   const todayKey = new Date().toDateString();
   const todayEarnedKobo = (earnings?.completedOrders ?? [])
     .filter((order) => order.completedAt && new Date(order.completedAt).toDateString() === todayKey)
@@ -581,14 +588,12 @@ export default function PartnerDashboardPage() {
                           </p>
                           <span
                             className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              order.status === 'PICKED_UP' && !order.partnerAcceptedAt
+                              needsShopAnswer(order)
                                 ? 'bg-[#1A0A5E] text-white'
                                 : (ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700')
                             }`}
                           >
-                            {order.status === 'PICKED_UP' && !order.partnerAcceptedAt
-                              ? 'Needs your answer'
-                              : 'In progress'}
+                            {needsShopAnswer(order) ? 'Needs your answer' : 'In progress'}
                           </span>
                         </div>
                       </button>
@@ -823,7 +828,7 @@ export default function PartnerDashboardPage() {
                         </span>
                       </button>
 
-                      {order.status === 'PICKED_UP' && !order.partnerAcceptedAt && (
+                      {needsShopAnswer(order) && (
                         <div className="flex flex-col gap-2 sm:flex-row">
                           <button
                             type="button"
@@ -893,7 +898,7 @@ export default function PartnerDashboardPage() {
                         </div>
                       )}
 
-                      {order.canMarkReady && order.partnerAcceptedAt && (
+                      {order.canMarkReady && (
                         <button
                           onClick={() => markReady(order.id)}
                           disabled={busyOrderId === order.id}
@@ -1098,7 +1103,7 @@ export default function PartnerDashboardPage() {
 
                   {/* An unanswered order must be answered before anything else:
                       offering "Mark Ready" here let a shop skip the decision. */}
-                  {orderDetail.status === 'PICKED_UP' && !orderDetail.partnerAcceptedAt && (
+                  {needsShopAnswer(orderDetail) && (
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <button
                         type="button"
@@ -1170,9 +1175,11 @@ export default function PartnerDashboardPage() {
                     </div>
                   )}
 
-                  {/* Only an order this shop has actually accepted can be marked
-                      ready; Mark Ready on an unanswered order skipped the decision. */}
-                  {orderDetail.canMarkReady && orderDetail.partnerAcceptedAt && (
+                  {/* Anything in cleaning can be marked ready. An order can reach
+                      cleaning before the shop tapped Accept (the rider hands the
+                      items over first), and hiding the button there left the
+                      shop with no way to finish it. */}
+                  {orderDetail.canMarkReady && (
                     <button
                       onClick={() => markReady(orderDetail.id)}
                       disabled={busyOrderId === orderDetail.id}
