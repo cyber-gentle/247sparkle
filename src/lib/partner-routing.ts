@@ -17,7 +17,9 @@ type Db = PrismaClient | Prisma.TransactionClient;
  * Orders a partner is still on the hook for. An unanswered routed order counts:
  * it is sitting in their queue waiting for a decision.
  */
-export const PARTNER_OPEN_STATUSES = ['PICKED_UP', 'IN_CLEANING'] as const;
+// PAID_UNASSIGNED with a shop on it is a drop-off order waiting for the shop's
+// answer or for the customer to bring the items.
+export const PARTNER_OPEN_STATUSES = ['PAID_UNASSIGNED', 'PICKED_UP', 'IN_CLEANING'] as const;
 
 interface NextPartnerOptions {
   /** Shops to skip — everyone who already declined or timed out. */

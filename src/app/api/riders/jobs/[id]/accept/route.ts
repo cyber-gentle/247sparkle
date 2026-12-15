@@ -71,6 +71,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       orderId,
       riderId: rider.id,
       actorUserId: userId,
+      // Taking a job from the open list is accepting it.
+      accepted: true,
     });
 
     if (!updatedOrder) {

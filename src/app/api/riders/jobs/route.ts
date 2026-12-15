@@ -77,6 +77,9 @@ export async function GET(request: NextRequest) {
         paymentStatus: 'PAID',
         riderId: null, // No rider assigned yet
         serviceType: 'LAUNDRY', // Rider dispatch applies to laundry orders only
+        // Drop-off customers bring and collect their own items, so there is no
+        // trip for a rider. NULL (older orders) means home pickup and stays in.
+        OR: [{ pickupOption: null }, { pickupOption: { not: 'PARTNER_DROPOFF' } }],
       },
       include: {
         customer: {
@@ -182,6 +185,10 @@ export async function GET(request: NextRequest) {
         },
         assignedJobs: assignedOrders.map((order) => ({
           ...toJobDTO(order),
+          // Offered to this rider but not yet accepted: the order will not
+          // move until they answer, and the job is passed on if they do not.
+          awaitingAcceptance: !order.riderAcceptedAt,
+          responseDueAt: order.riderAcceptedAt ? null : order.riderResponseDueAt,
           customer: {
             name: order.customer?.user.fullName || 'Unknown',
             phone: order.customer?.user.phone || '',

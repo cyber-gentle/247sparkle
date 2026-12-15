@@ -10,7 +10,7 @@ export default function CustomerOrderStatusBadge({
 }) {
   const category = getCustomerOrderStatus(status, serviceType);
   const color =
-    category === 'DELIVERED' || category === 'COMPLETED'
+    category === 'DELIVERED' || category === 'COLLECTED' || category === 'COMPLETED'
       ? 'bg-emerald-50 text-emerald-800'
       : category === 'CANCELLED'
         ? 'bg-red-50 text-red-800'

@@ -631,7 +631,7 @@ export default function CustomerNewOrderPage() {
                     <span className="font-bold text-slate-800 group-hover:text-[#1A0A5E]">
                       {option === 'HOME_PICKUP'
                         ? 'Home Pickup (A dispatch rider picks up from your doorstep)'
-                        : 'Partner Drop-off (You drop off at any verified partner location)'}
+                        : 'Partner Drop-off (You take your items to a verified partner shop and collect them there. We tell you which shop once it confirms your order)'}
                     </span>
                   </div>
                 </label>
@@ -889,7 +889,7 @@ export default function CustomerNewOrderPage() {
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5 flex items-center gap-1">
                   <Calendar size={14} className="text-[#1A0A5E]" />
                   {orderSummary.pickupOption === 'PARTNER_DROPOFF'
-                    ? 'Preferred Delivery Date'
+                    ? 'Preferred Collection Date'
                     : 'Preferred Delivery Date (optional)'}
                 </label>
                 <input

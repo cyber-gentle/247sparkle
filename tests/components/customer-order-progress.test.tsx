@@ -56,4 +56,47 @@ describe('customer order progress', () => {
     expect(markup).toContain('Cancelled');
     expect(markup).not.toContain('Upcoming');
   });
+
+  describe('for a drop-off order', () => {
+    const render = (dropoffStage: string, status = 'IN_PROGRESS') =>
+      renderToStaticMarkup(
+        <CustomerOrderProgress
+          status={status}
+          serviceType="LAUNDRY"
+          dropoffStage={dropoffStage as never}
+        />
+      );
+
+    it('shows the four steps the customer actually goes through, and no delivery', () => {
+      const markup = render('RECEIVED');
+
+      for (const label of ['Order placed', 'Items received', 'Ready to collect', 'Collected']) {
+        expect(markup).toContain(label);
+      }
+      expect(markup).not.toContain('Delivered');
+    });
+
+    it.each([
+      ['AWAITING_DROPOFF', 'Order placed'],
+      ['RECEIVED', 'Items received'],
+      ['READY_TO_COLLECT', 'Ready to collect'],
+      ['COLLECTED', 'Collected'],
+    ])('puts %s on the %s step', (stage, label) => {
+      const markup = render(stage);
+
+      expect(markup).toMatch(new RegExp(`aria-current="step"[^>]*>[\\s\\S]*?${label}`));
+    });
+
+    it('keeps the steps after the current one marked as upcoming', () => {
+      expect(render('RECEIVED').match(/Upcoming/g)).toHaveLength(2);
+      expect(render('COLLECTED')).not.toContain('Upcoming');
+    });
+
+    it('still shows a completed drop-off as a journey, not a rider "Delivered" badge', () => {
+      const markup = render('COLLECTED', 'DELIVERED');
+
+      expect(markup).toContain('Order progress');
+      expect(markup).not.toContain('Delivered');
+    });
+  });
 });
