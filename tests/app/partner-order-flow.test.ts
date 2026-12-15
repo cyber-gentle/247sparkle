@@ -310,6 +310,40 @@ describe('PUT /api/partner/orders/[id]/ready', () => {
     });
   });
 
+  it('counts an unanswered in-cleaning order as accepted when the shop marks it ready', async () => {
+    // The rider hands the items over before the shop taps Accept, so the order
+    // is IN_CLEANING with no acceptance. Finishing it must not be blocked, and
+    // must stop the 3-hour response sweep from taking it off this shop.
+    db.partner.findUnique.mockResolvedValue({ id: 'partner-1' });
+    db.order.findUnique.mockResolvedValue({
+      id: 'order-9',
+      partnerId: 'partner-1',
+      status: 'IN_CLEANING',
+    });
+    db.order.updateMany.mockResolvedValue({ count: 1 });
+    orderIntegrity.transitionPaidOrder.mockResolvedValue({
+      id: 'order-9',
+      status: 'OUT_FOR_DELIVERY',
+    });
+
+    const response = await markOrderReady(
+      putRequest('http://localhost/api/partner/orders/order-9/ready', {}),
+      routeParams('order-9')
+    );
+
+    expect(response.status).toBe(200);
+    expect(db.order.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'order-9',
+        partnerId: 'partner-1',
+        partnerAcceptedAt: null,
+        partnerRejectedAt: null,
+      },
+      data: { partnerAcceptedAt: expect.any(Date), partnerResponseDueAt: null },
+    });
+    expect(orderIntegrity.transitionPaidOrder).toHaveBeenCalled();
+  });
+
   it('returns 403 when the order belongs to another partner', async () => {
     db.partner.findUnique.mockResolvedValue({ id: 'partner-1' });
     db.order.findUnique.mockResolvedValue({
