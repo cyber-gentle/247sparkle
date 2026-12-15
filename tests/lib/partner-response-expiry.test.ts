@@ -9,7 +9,9 @@ const notices = vi.hoisted(() => ({ sendPartnerNewOrderNotice: vi.fn() }));
 
 vi.mock('@/lib/db', () => ({ default: db }));
 vi.mock('@/lib/logger', () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
+const alerts = vi.hoisted(() => ({ raiseAdminAttention: vi.fn() }));
 vi.mock('@/lib/partner-order-notifications', () => notices);
+vi.mock('@/lib/admin-alerts', () => alerts);
 
 import { expirePartnerResponses } from '@/lib/partner-response-expiry';
 
@@ -74,6 +76,7 @@ describe('expirePartnerResponses', () => {
 
     expect(result.rerouted).toBe(1);
     expect(result.unassigned).toBe(0);
+    expect(alerts.raiseAdminAttention).not.toHaveBeenCalled();
     expect(db.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ action: 'PARTNER_RESPONSE_EXPIRED' }),
@@ -100,8 +103,20 @@ describe('expirePartnerResponses', () => {
     expect(result.rerouted).toBe(0);
     const audit = db.auditLog.create.mock.calls[0][0];
     expect(audit.data.changes).toContain('NO_AVAILABLE_PARTNER');
+    // and the admins are told, because nothing else will surface it
+    expect(alerts.raiseAdminAttention).toHaveBeenCalledWith('order-1', 'NO_PARTNER_AVAILABLE');
     // no second assignment attempt
     expect(db.order.updateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a drop-off shop, not a pickup one, when a drop-off order has nobody left', async () => {
+    db.order.findMany.mockResolvedValue([
+      { ...overdueOrder(), serviceType: 'LAUNDRY', pickupOption: 'PARTNER_DROPOFF' },
+    ]);
+
+    await expirePartnerResponses(NOW);
+
+    expect(alerts.raiseAdminAttention).toHaveBeenCalledWith('order-1', 'NO_PARTNER_FOR_DROPOFF');
   });
 
   it('leaves an order alone when the partner accepts mid-sweep', async () => {

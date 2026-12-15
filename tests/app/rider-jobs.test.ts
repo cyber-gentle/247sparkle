@@ -57,6 +57,23 @@ describe('GET /api/riders/jobs (rider dashboard payload)', () => {
     vi.useRealTimers();
   });
 
+  it('does not offer riders an order the customer drops off themselves', async () => {
+    db.rider.findUnique.mockResolvedValue(riderRecord());
+    db.order.findMany.mockResolvedValue([]);
+    db.commission.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+
+    await getRiderJobs(getRequest());
+
+    const available = db.order.findMany.mock.calls
+      .map((call) => call[0].where)
+      .find((where) => where.riderId === null);
+    // NULL (an older order) means home pickup, so it must stay on the list.
+    expect(available.OR).toEqual([
+      { pickupOption: null },
+      { pickupOption: { not: 'PARTNER_DROPOFF' } },
+    ]);
+  });
+
   it('returns rider summary, earnings, and both job lists', async () => {
     db.rider.findUnique.mockResolvedValue(riderRecord());
     db.order.findMany.mockImplementation(async (args: { where?: { riderId?: unknown } }) =>

@@ -4,7 +4,7 @@ import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { assignRiderToPaidOrder } from '@/lib/order-integrity';
-import { notifyOrderStatusChange } from '@/lib/order-notifications';
+import { isDropoffOrder } from '@/lib/dropoff';
 
 const assignRiderSchema = z.object({
   riderId: z.string().min(1, 'riderId is required'),
@@ -55,11 +55,31 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const order = await prisma.order.findUnique({
       where: { id },
-      select: { id: true, paymentStatus: true, status: true, riderId: true },
+      select: {
+        id: true,
+        paymentStatus: true,
+        status: true,
+        riderId: true,
+        serviceType: true,
+        pickupOption: true,
+      },
     });
 
     if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    }
+
+    if (
+      isDropoffOrder(order) &&
+      (order.status === 'PAID_UNASSIGNED' || order.status === 'OUT_FOR_DELIVERY')
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'This is a drop-off order: the customer brings the items to the shop and collects them, so no rider is needed',
+        },
+        { status: 409 }
+      );
     }
 
     // Pre-check for clearer errors; the transaction re-guards atomically.
@@ -93,16 +113,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
-    // Best-effort customer notification; never fails a committed assignment.
-    if (order.status === 'PAID_UNASSIGNED') {
-      await notifyOrderStatusChange(id, 'RIDER_ASSIGNED');
-    } else if (order.status === 'OUT_FOR_DELIVERY') {
-      await notifyOrderStatusChange(id, 'OUT_FOR_DELIVERY');
-    }
+    // The rider has been offered the job, not given it. The customer is told
+    // when the rider accepts, and the order moves only from then.
 
     return NextResponse.json(
       {
-        message: 'Rider assigned successfully',
+        message: 'Job offered to the rider. The order moves once they accept.',
         order: {
           id: updatedOrder.id,
           status: updatedOrder.status,

@@ -28,7 +28,9 @@ const permittedTransitions: Record<OrderStatus, readonly OrderStatus[]> = {
   PENDING: [],
   // A paid order forks by service type: laundry awaits a rider; on-site
   // services are scheduled for a team visit.
-  PAID_UNASSIGNED: ['RIDER_ASSIGNED', 'SCHEDULED', 'CANCELLED'],
+  // IN_CLEANING straight from payment is the drop-off route (the shop receives
+  // the items itself). transitionPaidOrder refuses it for any other order.
+  PAID_UNASSIGNED: ['RIDER_ASSIGNED', 'SCHEDULED', 'IN_CLEANING', 'CANCELLED'],
   RIDER_ASSIGNED: ['PICKED_UP', 'CANCELLED'],
   SCHEDULED: ['IN_PROGRESS', 'CANCELLED'],
   PICKED_UP: ['IN_CLEANING', 'CANCELLED'],
@@ -59,3 +61,9 @@ export function assertOrderTransition(from: string, to: string): asserts to is O
  * re-routed to the next available shop.
  */
 export const PARTNER_RESPONSE_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
+
+/**
+ * How long a rider has to accept a job offered to them, by an admin or
+ * automatically. After that the job moves to the next rider.
+ */
+export const RIDER_RESPONSE_WINDOW_MS = 30 * 60 * 1000; // 30 minutes

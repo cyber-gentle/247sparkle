@@ -256,6 +256,14 @@ model Order {
   // Partner response deadline; lapsing re-routes the order to another partner.
   partnerResponseDueAt DateTime?
 
+  // Rider acceptance. A rider offered a leg (by an admin or automatically)
+  // has to accept it before the order can move; a rider who claims a job from
+  // the open list has accepted by claiming. Cleared when the order reaches the
+  // shop, so the return trip is offered and accepted afresh.
+  riderAcceptedAt    DateTime?
+  riderResponseDueAt DateTime?
+  declinedRiderIds   String[] @default([])
+
   cancellation        CancellationRequest?
 
   // Order items (for laundry)
@@ -355,6 +363,10 @@ model Commission {
   payoutRecipientCode  String?  // Paystack transfer recipient
   payoutFailureReason  String?
   paidAt               DateTime?
+
+  // Rider commissions only: set once the amount has been added to the rider's
+  // wallet, so each rider is credited once per order whichever leg they ran.
+  walletCreditedAt     DateTime?
 
   // Set when the payout was settled as part of an end-of-day batch.
   batchId              String?

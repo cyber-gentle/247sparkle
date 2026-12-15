@@ -39,6 +39,10 @@ interface Job {
 }
 
 interface AssignedJob extends Job {
+  // Offered to this rider and not yet accepted: the order will not move until
+  // they answer, and it is passed on if they do not.
+  awaitingAcceptance?: boolean;
+  responseDueAt?: string | null;
   customer: {
     name: string;
     phone: string;
@@ -133,6 +137,32 @@ export default function RiderDashboardPage() {
       fetchDashboard();
     } catch {
       toast.error('Error accepting job');
+    } finally {
+      setAcceptingJobId(null);
+    }
+  };
+
+  const respondToOffer = async (jobId: string, action: 'ACCEPT' | 'DECLINE') => {
+    setAcceptingJobId(jobId);
+    try {
+      const response = await fetch(`/api/riders/jobs/${jobId}/respond`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        toast.error(result.error || 'Could not send your answer');
+      } else {
+        toast.success(
+          action === 'ACCEPT'
+            ? 'Job accepted.'
+            : 'Job declined. It will be offered to another rider.'
+        );
+      }
+      fetchDashboard();
+    } catch {
+      toast.error('Could not send your answer');
     } finally {
       setAcceptingJobId(null);
     }
@@ -358,12 +388,40 @@ export default function RiderDashboardPage() {
                           </span>
                         </div>
                       </div>
-                      <Link
-                        href={`/rider/job/${job.id}`}
-                        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
-                      >
-                        Open Job <ArrowRight size={16} />
-                      </Link>
+                      {job.awaitingAcceptance ? (
+                        <div className="space-y-2">
+                          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                            Offered to you. Accept to start
+                            {job.responseDueAt
+                              ? ` — answer by ${new Date(job.responseDueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                              : ''}
+                            .
+                          </p>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => respondToOffer(job.id, 'ACCEPT')}
+                              disabled={acceptingJobId === job.id}
+                              className="flex-1 rounded-lg bg-green-600 py-2 font-semibold text-white transition-colors hover:bg-green-700 disabled:opacity-60"
+                            >
+                              Accept
+                            </button>
+                            <button
+                              onClick={() => respondToOffer(job.id, 'DECLINE')}
+                              disabled={acceptingJobId === job.id}
+                              className="flex-1 rounded-lg border border-gray-300 bg-white py-2 font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+                            >
+                              Decline
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <Link
+                          href={`/rider/job/${job.id}`}
+                          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg transition-colors flex items-center justify-center gap-2"
+                        >
+                          Open Job <ArrowRight size={16} />
+                        </Link>
+                      )}
                     </div>
                   ))}
                 </div>

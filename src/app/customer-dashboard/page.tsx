@@ -64,7 +64,9 @@ export default function CustomerDashboardPage() {
     (o) => getCustomerOrderStatus(o.status, o.serviceType) === 'IN_PROGRESS'
   );
   const completedOrders = orders.filter((o) =>
-    ['DELIVERED', 'COMPLETED'].includes(getCustomerOrderStatus(o.status, o.serviceType))
+    ['DELIVERED', 'COLLECTED', 'COMPLETED'].includes(
+      getCustomerOrderStatus(o.status, o.serviceType)
+    )
   );
 
   const firstName = customer?.fullName ? customer.fullName.split(' ')[0] : 'there';

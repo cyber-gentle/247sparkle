@@ -18,6 +18,8 @@ import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
 import CustomerOrderProgress from '../CustomerOrderProgress';
 import RiderContact from '../RiderContact';
+import DropoffShop from '../DropoffShop';
+import type { DropoffStage } from '@/lib/customer-order-status';
 
 interface OrderDetails {
   id: string;
@@ -43,6 +45,15 @@ interface OrderDetails {
     isWhiteGroup: boolean;
   }>;
   rider?: { fullName: string; phone: string | null } | null;
+  isDropoff?: boolean;
+  dropoffStage?: DropoffStage | null;
+  dropoffShop?: {
+    businessName: string;
+    address: string;
+    phone: string | null;
+    openingTime: string | null;
+    closingTime: string | null;
+  } | null;
   certificate?: {
     certificateNumber: string;
     issuedAt: string;
@@ -381,11 +392,19 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
               status={order.status}
               serviceType={order.serviceType}
               progressStage={order.progressStage}
+              dropoffStage={order.isDropoff ? order.dropoffStage : null}
             />
           </div>
         </div>
 
         <RiderContact rider={order.rider} />
+        {order.isDropoff && (
+          <DropoffShop
+            shop={order.dropoffShop ?? null}
+            paid={order.paymentStatus === 'PAID'}
+            stage={order.dropoffStage}
+          />
+        )}
 
         {/* Order Items */}
         {order.items && order.items.length > 0 && (

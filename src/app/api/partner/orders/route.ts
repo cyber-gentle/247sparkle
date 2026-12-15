@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { PARTNER_REVENUE_SHARE } from '@/lib/commission-rates';
+import { isDropoffOrder } from '@/lib/dropoff';
 
 /**
  * GET /api/partner/orders - Orders routed to this partner for cleaning.
@@ -35,10 +36,16 @@ export async function GET(request: NextRequest) {
     });
 
     const ACTIVE_STATUSES = ['PICKED_UP', 'IN_CLEANING'];
+    // A drop-off order is the shop's to act on at two more points: while it
+    // waits for the customer to bring the items, and once it is ready and
+    // waiting to be collected. For any other order those are rider legs.
+    const isActive = (o: (typeof orders)[number]) =>
+      ACTIVE_STATUSES.includes(o.status) ||
+      (isDropoffOrder(o) && (o.status === 'PAID_UNASSIGNED' || o.status === 'OUT_FOR_DELIVERY'));
     const active = orders
-      .filter((o) => ACTIVE_STATUSES.includes(o.status))
+      .filter(isActive)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-    const history = orders.filter((o) => !ACTIVE_STATUSES.includes(o.status));
+    const history = orders.filter((o) => !isActive(o));
 
     const toDTO = (o: (typeof orders)[number]) => ({
       id: o.id,
@@ -50,6 +57,11 @@ export async function GET(request: NextRequest) {
       // "Ready for pickup" is actionable while the items are still being
       // cleaned at the shop.
       canMarkReady: o.status === 'IN_CLEANING',
+      isDropoff: isDropoffOrder(o),
+      // Drop-off steps. Receiving needs the shop to have said yes first, since
+      // that is when the customer learns where to bring the items.
+      canMarkReceived: isDropoffOrder(o) && o.status === 'PAID_UNASSIGNED' && !!o.partnerAcceptedAt,
+      canHandOver: isDropoffOrder(o) && o.status === 'OUT_FOR_DELIVERY',
       partnerAcceptedAt: o.partnerAcceptedAt,
       customer: {
         name: o.customer?.user.fullName ?? 'Unknown',

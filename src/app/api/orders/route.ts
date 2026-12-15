@@ -290,6 +290,7 @@ export async function GET(request: NextRequest) {
         createdAt: true,
         pickupAddress: true,
         deliveryAddress: true,
+        pickupOption: true,
         scheduledDate: true,
         scheduledTime: true,
         items: {
@@ -311,7 +312,7 @@ export async function GET(request: NextRequest) {
         orders: orders.map((order) => ({
           id: order.id,
           serviceType: order.serviceType,
-          status: getCustomerOrderStatus(order.status, order.serviceType),
+          status: getCustomerOrderStatus(order.status, order.serviceType, order.pickupOption),
           paymentStatus: order.paymentStatus,
           totalAmount: order.totalAmount,
           createdAt: order.createdAt,

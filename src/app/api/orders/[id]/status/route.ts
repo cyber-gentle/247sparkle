@@ -5,6 +5,7 @@ import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { transitionPaidOrder } from '@/lib/order-integrity';
 import { notifyOrderStatusChange } from '@/lib/order-notifications';
+import { isDropoffOrder } from '@/lib/dropoff';
 import {
   canTransitionOrder,
   LAUNDRY_FULFILMENT_STATUSES,
@@ -108,6 +109,24 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!canTransitionOrder(order.status, status)) {
       return NextResponse.json(
         { error: `Invalid status transition from ${order.status} to ${status}` },
+        { status: 409 }
+      );
+    }
+
+    // Payment straight to cleaning is how a drop-off order starts; any other
+    // order must go through a pickup first.
+    if (order.status === 'PAID_UNASSIGNED' && status === 'IN_CLEANING' && !isDropoffOrder(order)) {
+      return NextResponse.json(
+        { error: 'This order needs a pickup before it can go to cleaning' },
+        { status: 409 }
+      );
+    }
+
+    // A rider who was only offered the leg has not agreed to it. Neither they
+    // nor an admin can move the order on until they accept.
+    if (isLaundry && order.status !== 'IN_CLEANING' && order.riderId && !order.riderAcceptedAt) {
+      return NextResponse.json(
+        { error: 'The assigned rider has not accepted this job yet' },
         { status: 409 }
       );
     }

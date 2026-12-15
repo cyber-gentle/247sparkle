@@ -3,7 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const expiry = vi.hoisted(() => ({ expirePartnerResponses: vi.fn() }));
 
+const riders = vi.hoisted(() => ({
+  sweepReturnDeliveries: vi.fn(),
+  expireRiderOffers: vi.fn(),
+}));
+
 vi.mock('@/lib/partner-response-expiry', () => expiry);
+const dropoffs = vi.hoisted(() => ({ sweepUnroutedDropoffs: vi.fn() }));
+
+vi.mock('@/lib/rider-routing', () => riders);
+vi.mock('@/lib/dropoff', () => dropoffs);
 
 import { POST } from '@/app/api/cron/partner-responses/route';
 
@@ -26,6 +35,9 @@ describe('POST /api/cron/partner-responses', () => {
       unassigned: 1,
       skipped: 0,
     });
+    dropoffs.sweepUnroutedDropoffs.mockResolvedValue({ examined: 1, routed: 1, stillWaiting: 0 });
+    riders.expireRiderOffers.mockResolvedValue({ examined: 4, moved: 3 });
+    riders.sweepReturnDeliveries.mockResolvedValue({ examined: 2, assigned: 1, stillWaiting: 1 });
   });
 
   afterEach(() => {
@@ -38,6 +50,31 @@ describe('POST /api/cron/partner-responses', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ examined: 3, rerouted: 2, unassigned: 1 });
+  });
+
+  it('moves on offers whose rider did not answer in time', async () => {
+    const response = await POST(request({ 'x-cron-secret': 'sweep-secret' }));
+
+    expect(riders.expireRiderOffers).toHaveBeenCalledTimes(1);
+    expect((await response.json()).riderOffers).toEqual({ examined: 4, moved: 3 });
+  });
+
+  it('offers paid drop-off orders that no shop holds', async () => {
+    const response = await POST(request({ 'x-cron-secret': 'sweep-secret' }));
+
+    expect(dropoffs.sweepUnroutedDropoffs).toHaveBeenCalledTimes(1);
+    expect((await response.json()).dropoffs).toEqual({ examined: 1, routed: 1, stillWaiting: 0 });
+  });
+
+  it('also retries ready orders that still have no rider', async () => {
+    const response = await POST(request({ 'x-cron-secret': 'sweep-secret' }));
+
+    expect(riders.sweepReturnDeliveries).toHaveBeenCalledTimes(1);
+    expect((await response.json()).returnDeliveries).toEqual({
+      examined: 2,
+      assigned: 1,
+      stillWaiting: 1,
+    });
   });
 
   it('runs for an admin session', async () => {

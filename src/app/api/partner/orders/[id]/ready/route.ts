@@ -3,6 +3,10 @@ import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { transitionPaidOrder } from '@/lib/order-integrity';
+import { autoAssignReturnRider } from '@/lib/rider-routing';
+import { isDropoffOrder } from '@/lib/dropoff';
+import { notifyOrderStatusChange } from '@/lib/order-notifications';
+import { logger } from '@/lib/logger';
 
 /**
  * PUT /api/partner/orders/[id]/ready - "Mark Ready for Pickup".
@@ -30,7 +34,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const order = await prisma.order.findUnique({
       where: { id },
-      select: { id: true, partnerId: true, status: true },
+      select: { id: true, partnerId: true, status: true, serviceType: true, pickupOption: true },
     });
 
     if (!order) {
@@ -71,10 +75,36 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
+    // A drop-off customer collects from the shop: no rider is needed, so tell
+    // them it is ready instead of looking for one.
+    if (isDropoffOrder(order)) {
+      void notifyOrderStatusChange(id, 'OUT_FOR_DELIVERY');
+      return NextResponse.json(
+        {
+          message: 'Order marked ready for collection',
+          order: { id: updatedOrder.id, status: updatedOrder.status },
+          returnDelivery: 'CUSTOMER_COLLECTS',
+        },
+        { status: 200 }
+      );
+    }
+
+    // The order now needs a rider to take it back. Pick one automatically; if
+    // nobody is on duty the admins are told, and the sweep keeps retrying.
+    // Best effort: the shop's action has already succeeded.
+    const returnRider = await autoAssignReturnRider(id).catch((error) => {
+      logger.error('return_rider_assignment_failed', {
+        orderId: id,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      return { assigned: false as const };
+    });
+
     return NextResponse.json(
       {
         message: 'Order marked ready for pickup',
         order: { id: updatedOrder.id, status: updatedOrder.status },
+        returnDelivery: returnRider.assigned ? 'RIDER_ASSIGNED' : 'WAITING_FOR_RIDER',
       },
       { status: 200 }
     );
