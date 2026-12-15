@@ -112,6 +112,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
+    // A rider who was only offered the leg has not agreed to it. Neither they
+    // nor an admin can move the order on until they accept.
+    if (isLaundry && order.status !== 'IN_CLEANING' && order.riderId && !order.riderAcceptedAt) {
+      return NextResponse.json(
+        { error: 'The assigned rider has not accepted this job yet' },
+        { status: 409 }
+      );
+    }
+
     const updatedOrder = await transitionPaidOrder({
       orderId: id,
       currentStatus: order.status,

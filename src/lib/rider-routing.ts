@@ -1,20 +1,23 @@
 import prisma from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { sendEmail } from '@/lib/email';
-import { assignRiderToPaidOrder } from '@/lib/order-integrity';
+import { recordRiderAcceptance, assignRiderToPaidOrder } from '@/lib/order-integrity';
 import { notifyOrderStatusChange } from '@/lib/order-notifications';
 import { raiseAdminAttention } from '@/lib/admin-alerts';
 import { formatOrderNumber } from '@/lib/order-utils';
+import { RIDER_RESPONSE_WINDOW_MS } from '@/lib/order-state';
 
 /**
- * Automatic rider for the return delivery.
+ * Offering a leg to a rider, and what happens next.
  *
- * When a shop finishes cleaning, the order is waiting to go back to the
- * customer. The pickup leg is claimed by riders from the open-jobs list, but
- * a return leg never appears there, so it waited for an admin to notice it.
- * This picks a rider the way shops are picked: the least busy rider who is on
- * duty. When nobody is on duty it leaves the order alone and tells the admins,
- * which is the one case that genuinely needs a person.
+ * Every rider who is given a leg by someone else (an admin, or the system for
+ * the return trip) is OFFERED it. The order does not move until they accept.
+ * If they decline, or let RIDER_RESPONSE_WINDOW_MS pass, it goes to the next
+ * rider on duty automatically. Only when nobody is left does it stop and tell
+ * the admins, which is the one case that genuinely needs a person.
+ *
+ * A rider claiming from the open-jobs list is not covered here: claiming is
+ * accepting, and that path commits them immediately.
  */
 
 /** Orders a rider is already carrying. */
@@ -25,9 +28,20 @@ export const RIDER_ACTIVE_STATUSES = [
   'OUT_FOR_DELIVERY',
 ] as const;
 
-export async function findNextRider(): Promise<{ id: string } | null> {
+/** The statuses in which a rider can be holding an unanswered offer. */
+const OFFER_STATUSES = ['RIDER_ASSIGNED', 'OUT_FOR_DELIVERY'] as const;
+
+type Leg = 'PICKUP' | 'RETURN';
+
+export async function findNextRider({ excludeIds = [] }: { excludeIds?: string[] } = {}): Promise<{
+  id: string;
+} | null> {
   const candidates = await prisma.rider.findMany({
-    where: { approvalStatus: 'APPROVED', availabilityStatus: 'WORKING' },
+    where: {
+      approvalStatus: 'APPROVED',
+      availabilityStatus: 'WORKING',
+      ...(excludeIds.length > 0 ? { id: { notIn: excludeIds } } : {}),
+    },
     select: {
       id: true,
       _count: {
@@ -45,97 +59,278 @@ export async function findNextRider(): Promise<{ id: string } | null> {
   return { id: best.id };
 }
 
-async function tellRider(riderId: string, orderId: string): Promise<void> {
+function siteUrl(): string {
+  return (process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://www.247sparkle.com').replace(
+    /\/$/,
+    ''
+  );
+}
+
+/** Tell a rider a job is waiting for their answer, and how long they have. */
+async function tellRiderOffered(riderId: string, orderId: string, leg: Leg): Promise<void> {
   const rider = await prisma.rider.findUnique({
     where: { id: riderId },
     select: { user: { select: { email: true, fullName: true } } },
   });
   if (!rider?.user.email) return;
   const label = formatOrderNumber(orderId);
-  const base = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://www.247sparkle.com').replace(
-    /\/$/,
-    ''
-  );
+  const minutes = Math.round(RIDER_RESPONSE_WINDOW_MS / 60_000);
+  const what =
+    leg === 'RETURN'
+      ? 'has been cleaned and is ready to go back to the customer'
+      : 'is waiting to be collected from the customer';
+  const link = `${siteUrl()}/rider/dashboard`;
   await sendEmail({
     to: rider.user.email,
-    subject: `Delivery assigned: order ${label} — 247Sparkle`,
+    subject: `Job offered: order ${label}. Please accept or decline — 247Sparkle`,
     text: [
       `Hello ${rider.user.fullName},`,
       '',
-      `Order ${label} has been cleaned and is ready to go back to the customer. It has been assigned to you.`,
+      `Order ${label} ${what}, and it has been offered to you.`,
+      `Please accept or decline within ${minutes} minutes. If you do not answer, it is offered to another rider. The order does not move until a rider accepts.`,
       '',
-      `Open your job: ${base}/rider/dashboard`,
+      `Answer here: ${link}`,
       '',
       '— 247Sparkle Laundry & Cleaning Services',
     ].join('\n'),
     html: `
       <p>Hello ${rider.user.fullName},</p>
-      <p>Order <strong>${label}</strong> has been cleaned and is ready to go back to the customer. It has been assigned to you.</p>
-      <p><a href="${base}/rider/dashboard">Open your job</a></p>
+      <p>Order <strong>${label}</strong> ${what}, and it has been offered to you.</p>
+      <p>Please accept or decline within ${minutes} minutes. If you do not answer, it is offered to another rider. The order does not move until a rider accepts.</p>
+      <p><a href="${link}">Answer in your dashboard</a></p>
       <p>&mdash; 247Sparkle Laundry &amp; Cleaning Services</p>
     `,
   });
 }
 
-export type ReturnAssignment = { assigned: true; riderId: string } | { assigned: false };
+const NO_RIDER_REASON = {
+  PICKUP: 'NO_RIDER_FOR_PICKUP',
+  RETURN: 'NO_RIDER_FOR_RETURN',
+} as const;
 
 /**
- * Try to give a ready order a rider. Safe to call repeatedly and concurrently:
- * the claim only succeeds while the order still has no rider, so it can never
- * overwrite a rider an admin chose in the meantime.
+ * Offer a leg to the least busy rider who is on duty and has not already said
+ * no to it. Returns false when it could not be offered, and tells the admins.
  */
-export async function autoAssignReturnRider(
+async function offerToNextRider(
   orderId: string,
-  actorUserId: string | null = null
-): Promise<ReturnAssignment> {
+  leg: Leg,
+  actorUserId: string | null
+): Promise<boolean> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    select: { status: true, paymentStatus: true, riderId: true, serviceType: true },
+    select: {
+      status: true,
+      paymentStatus: true,
+      riderId: true,
+      serviceType: true,
+      declinedRiderIds: true,
+    },
   });
+  const expectedStatus = leg === 'RETURN' ? 'OUT_FOR_DELIVERY' : 'PAID_UNASSIGNED';
   if (
     !order ||
     order.serviceType !== 'LAUNDRY' ||
-    order.status !== 'OUT_FOR_DELIVERY' ||
+    order.status !== expectedStatus ||
     order.paymentStatus !== 'PAID' ||
     order.riderId
   ) {
-    return { assigned: false };
+    return false;
   }
 
-  const rider = await findNextRider();
+  const rider = await findNextRider({ excludeIds: order.declinedRiderIds });
   if (!rider) {
-    await raiseAdminAttention(orderId, 'NO_RIDER_FOR_RETURN');
-    return { assigned: false };
+    await raiseAdminAttention(orderId, NO_RIDER_REASON[leg]);
+    return false;
   }
 
-  const assigned = await assignRiderToPaidOrder({
+  const offered = await assignRiderToPaidOrder({
     orderId,
     riderId: rider.id,
     actorUserId,
     onlyIfUnassigned: true,
   });
-  if (!assigned) return { assigned: false };
+  if (!offered) return false;
 
   await prisma.auditLog.create({
     data: {
-      action: 'RETURN_RIDER_AUTO_ASSIGNED',
+      action: 'RIDER_AUTO_OFFERED',
       entityType: 'ORDER',
       entityId: orderId,
       userId: actorUserId,
-      changes: JSON.stringify({ riderId: rider.id, strategy: 'fewest-active-orders' }),
+      changes: JSON.stringify({ riderId: rider.id, leg, strategy: 'fewest-active-orders' }),
     },
   });
 
-  // Best effort: the assignment is committed whether or not mail works.
-  await notifyOrderStatusChange(orderId, 'OUT_FOR_DELIVERY').catch(() => undefined);
-  void tellRider(rider.id, orderId).catch((error) =>
-    logger.warn('rider_assignment_notice_failed', {
+  void tellRiderOffered(rider.id, orderId, leg).catch((error) =>
+    logger.warn('rider_offer_notice_failed', {
       orderId,
       error: error instanceof Error ? error.message : 'unknown',
     })
   );
+  return true;
+}
 
-  return { assigned: true, riderId: rider.id };
+export type ReturnAssignment = { assigned: true; riderId: string } | { assigned: false };
+
+/**
+ * A shop has finished: offer the return trip to a rider. Safe to call
+ * repeatedly and concurrently; it only acts while the order has no rider, so
+ * it can never replace one an admin chose.
+ */
+export async function autoAssignReturnRider(
+  orderId: string,
+  actorUserId: string | null = null
+): Promise<ReturnAssignment> {
+  const offered = await offerToNextRider(orderId, 'RETURN', actorUserId);
+  if (!offered) return { assigned: false };
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { riderId: true },
+  });
+  return order?.riderId ? { assigned: true, riderId: order.riderId } : { assigned: false };
+}
+
+/** Take a rider off an unanswered offer, remembering they said no. */
+async function releaseOffer(
+  orderId: string,
+  riderId: string,
+  action: 'RIDER_DECLINED_JOB' | 'RIDER_OFFER_EXPIRED',
+  actorUserId: string | null,
+  reason?: string
+): Promise<Leg | null> {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { status: true, declinedRiderIds: true },
+  });
+  if (!order || !(OFFER_STATUSES as readonly string[]).includes(order.status)) return null;
+
+  const leg: Leg = order.status === 'RIDER_ASSIGNED' ? 'PICKUP' : 'RETURN';
+  const declined = [...new Set([...order.declinedRiderIds, riderId])];
+
+  // A pickup that nobody has accepted goes back to the open list.
+  const released = await prisma.order.updateMany({
+    where: { id: orderId, riderId, riderAcceptedAt: null, status: order.status },
+    data: {
+      riderId: null,
+      riderResponseDueAt: null,
+      declinedRiderIds: { set: declined },
+      ...(leg === 'PICKUP' ? { status: 'PAID_UNASSIGNED' } : {}),
+    },
+  });
+  if (released.count !== 1) return null;
+
+  await prisma.auditLog.create({
+    data: {
+      action,
+      entityType: 'ORDER',
+      entityId: orderId,
+      userId: actorUserId,
+      changes: JSON.stringify({ riderId, leg, ...(reason ? { reason } : {}) }),
+    },
+  });
+  return leg;
+}
+
+/** A rider says no. The job goes straight to the next rider on duty. */
+export async function declineRiderOffer({
+  orderId,
+  riderId,
+  actorUserId,
+  reason,
+}: {
+  orderId: string;
+  riderId: string;
+  actorUserId: string;
+  reason?: string;
+}): Promise<{ declined: boolean }> {
+  const leg = await releaseOffer(orderId, riderId, 'RIDER_DECLINED_JOB', actorUserId, reason);
+  if (!leg) return { declined: false };
+  await offerToNextRider(orderId, leg, null);
+  return { declined: true };
+}
+
+/**
+ * A rider says yes. The leg is theirs from here: only now does the order get a
+ * commission row, the rider become busy, and the customer hear that a rider is
+ * on the way. Returns null when the offer is no longer theirs (it lapsed, or
+ * an admin changed it).
+ */
+export async function acceptRiderOffer({
+  orderId,
+  riderId,
+  actorUserId,
+}: {
+  orderId: string;
+  riderId: string;
+  actorUserId: string;
+}): Promise<{ id: string; status: string } | null> {
+  const accepted = await prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      select: { status: true },
+    });
+    if (!order || !(OFFER_STATUSES as readonly string[]).includes(order.status)) return null;
+
+    const claimed = await tx.order.updateMany({
+      where: {
+        id: orderId,
+        riderId,
+        riderAcceptedAt: null,
+        paymentStatus: 'PAID',
+        status: order.status,
+      },
+      data: { riderAcceptedAt: new Date(), riderResponseDueAt: null },
+    });
+    if (claimed.count !== 1) return null;
+
+    await recordRiderAcceptance(tx, { orderId, riderId, actorUserId });
+    return { id: orderId, status: order.status };
+  });
+  if (!accepted) return null;
+
+  // Best effort: the acceptance is already committed.
+  await notifyOrderStatusChange(
+    orderId,
+    accepted.status === 'OUT_FOR_DELIVERY' ? 'OUT_FOR_DELIVERY' : 'RIDER_ASSIGNED'
+  ).catch(() => undefined);
+  return accepted;
+}
+
+export interface OfferSweepResult {
+  examined: number;
+  moved: number;
+}
+
+/**
+ * Move on any offer whose rider let the window pass. An offer with no deadline
+ * at all is treated as lapsed too, because NULL < now() is never true and it
+ * would otherwise wait forever.
+ */
+export async function expireRiderOffers(now: Date = new Date()): Promise<OfferSweepResult> {
+  const overdue = await prisma.order.findMany({
+    where: {
+      status: { in: [...OFFER_STATUSES] },
+      serviceType: 'LAUNDRY',
+      paymentStatus: 'PAID',
+      riderId: { not: null },
+      riderAcceptedAt: null,
+      OR: [{ riderResponseDueAt: { lt: now } }, { riderResponseDueAt: null }],
+    },
+    select: { id: true, riderId: true },
+    orderBy: { riderResponseDueAt: 'asc' },
+    take: 100,
+  });
+
+  const result: OfferSweepResult = { examined: overdue.length, moved: 0 };
+  for (const order of overdue) {
+    if (!order.riderId) continue;
+    const leg = await releaseOffer(order.id, order.riderId, 'RIDER_OFFER_EXPIRED', null);
+    if (!leg) continue;
+    result.moved += 1;
+    await offerToNextRider(order.id, leg, null);
+  }
+  return result;
 }
 
 export interface ReturnSweepResult {

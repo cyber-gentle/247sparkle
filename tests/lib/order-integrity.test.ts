@@ -160,13 +160,68 @@ describe('Phase 2 order integrity service', () => {
     );
 
     const [firstAttempt, secondAttempt] = await Promise.all([
-      assignRiderToPaidOrder({ orderId: 'order-1', riderId: 'rider-a', actorUserId: 'user-a' }),
-      assignRiderToPaidOrder({ orderId: 'order-1', riderId: 'rider-b', actorUserId: 'user-b' }),
+      assignRiderToPaidOrder({
+        orderId: 'order-1',
+        riderId: 'rider-a',
+        actorUserId: 'user-a',
+        accepted: true,
+      }),
+      assignRiderToPaidOrder({
+        orderId: 'order-1',
+        riderId: 'rider-b',
+        actorUserId: 'user-b',
+        accepted: true,
+      }),
     ]);
 
     expect([firstAttempt, secondAttempt].filter(Boolean)).toHaveLength(1);
     expect(tx.commission.upsert).toHaveBeenCalledTimes(1);
     expect(tx.auditLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers rather than commits when an admin or the system assigns a rider', async () => {
+    const tx = createTransaction();
+    tx.order.updateMany.mockResolvedValue({ count: 1 });
+    database.$transaction.mockImplementation(
+      async (callback: (transaction: typeof tx) => unknown) => callback(tx)
+    );
+    const now = new Date('2026-12-14T10:00:00Z');
+
+    await assignRiderToPaidOrder({
+      orderId: 'order-1',
+      riderId: 'rider-a',
+      actorUserId: 'admin-1',
+      now,
+    });
+
+    const data = tx.order.updateMany.mock.calls[0][0].data;
+    expect(data).toMatchObject({ riderId: 'rider-a', riderAcceptedAt: null });
+    // thirty minutes to answer
+    expect(data.riderResponseDueAt).toEqual(new Date('2026-12-14T10:30:00Z'));
+    // nothing is promised to a rider who has not agreed
+    expect(tx.commission.upsert).not.toHaveBeenCalled();
+    expect(tx.rider?.update).not.toHaveBeenCalled();
+    expect(tx.auditLog.create.mock.calls[0][0].data.action).toBe('RIDER_OFFERED_JOB');
+  });
+
+  it('commits at once when the rider claims the job themselves', async () => {
+    const tx = createTransaction();
+    tx.order.updateMany.mockResolvedValue({ count: 1 });
+    database.$transaction.mockImplementation(
+      async (callback: (transaction: typeof tx) => unknown) => callback(tx)
+    );
+
+    await assignRiderToPaidOrder({
+      orderId: 'order-1',
+      riderId: 'rider-a',
+      actorUserId: 'user-a',
+      accepted: true,
+    });
+
+    const data = tx.order.updateMany.mock.calls[0][0].data;
+    expect(data.riderAcceptedAt).toBeInstanceOf(Date);
+    expect(data.riderResponseDueAt).toBeNull();
+    expect(tx.commission.upsert).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -470,12 +525,16 @@ describe('Rider wallet crediting on order completion', () => {
 
   function createCompletionTransaction({
     riderId = 'rider-1',
+    pickupRiderId = 'rider-1',
     commissionKobo = 25000,
     updateCount = 1,
+    alreadyCredited = false,
   }: {
     riderId?: string | null;
+    pickupRiderId?: string | null;
     commissionKobo?: number | null;
     updateCount?: number;
+    alreadyCredited?: boolean;
   } = {}): TransactionMock & { rider: { update: ReturnType<typeof vi.fn> } } {
     return createTransaction({
       order: {
@@ -485,7 +544,7 @@ describe('Rider wallet crediting on order completion', () => {
           // Then, for COMPLETED: the completion credit lookup (select riderId).
           // Final call: the returned order.
           if (args?.select?.serviceType) {
-            return Promise.resolve(SERVICE_TYPE_LAUNDRY);
+            return Promise.resolve({ ...SERVICE_TYPE_LAUNDRY, riderId: pickupRiderId });
           }
           if (args?.select) {
             return Promise.resolve({ riderId, totalKobo: 125000 });
@@ -495,9 +554,16 @@ describe('Rider wallet crediting on order completion', () => {
       },
       commission: {
         upsert: vi.fn(),
-        findUnique: vi
-          .fn()
-          .mockResolvedValue(commissionKobo === null ? null : { amountKobo: commissionKobo }),
+        findUnique: vi.fn().mockResolvedValue(
+          commissionKobo === null
+            ? null
+            : {
+                amountKobo: commissionKobo,
+                walletCreditedAt: alreadyCredited ? new Date() : null,
+              }
+        ),
+        // Compare-and-set on walletCreditedAt: 0 when someone already credited.
+        updateMany: vi.fn().mockResolvedValue({ count: alreadyCredited ? 0 : 1 }),
         create: vi.fn().mockResolvedValue({ id: 'commission-new' }),
       },
       rider: {
@@ -527,7 +593,7 @@ describe('Rider wallet crediting on order completion', () => {
     expect(result).toMatchObject({ id: 'order-1', status: 'COMPLETED' });
     expect(tx.commission.findUnique).toHaveBeenCalledWith({
       where: { orderId_riderId: { orderId: 'order-1', riderId: 'rider-1' } },
-      select: { amountKobo: true },
+      select: { amountKobo: true, walletCreditedAt: true },
     });
     expect(tx.rider.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -576,6 +642,118 @@ describe('Rider wallet crediting on order completion', () => {
         },
       })
     );
+  });
+
+  it('credits the pickup rider when the items reach the shop, even though the return is someone else', async () => {
+    const tx = createCompletionTransaction({
+      pickupRiderId: 'rider-pickup',
+      commissionKobo: 20000,
+    });
+    database.$transaction.mockImplementation(
+      async (callback: (transaction: typeof tx) => unknown) => callback(tx)
+    );
+
+    await transitionPaidOrder({
+      orderId: 'order-1',
+      currentStatus: 'PICKED_UP',
+      nextStatus: 'IN_CLEANING',
+      actorUserId: 'user-rider',
+    });
+
+    expect(tx.commission.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { orderId_riderId: { orderId: 'order-1', riderId: 'rider-pickup' } },
+      })
+    );
+    expect(tx.rider.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'rider-pickup' },
+        data: {
+          walletBalanceKobo: { increment: 20000 },
+          walletBalance: { increment: 200 },
+        },
+      })
+    );
+  });
+
+  it('starts the return trip afresh when the order enters cleaning', async () => {
+    const tx = createCompletionTransaction();
+    database.$transaction.mockImplementation(
+      async (callback: (transaction: typeof tx) => unknown) => callback(tx)
+    );
+
+    await transitionPaidOrder({
+      orderId: 'order-1',
+      currentStatus: 'PICKED_UP',
+      nextStatus: 'IN_CLEANING',
+      actorUserId: 'user-rider',
+    });
+
+    expect(tx.order.updateMany.mock.calls[0][0].data).toMatchObject({
+      status: 'IN_CLEANING',
+      riderId: null,
+      riderAcceptedAt: null,
+      riderResponseDueAt: null,
+      declinedRiderIds: { set: [] },
+    });
+  });
+
+  it('pays a rider who ran both legs once, not twice', async () => {
+    // Credited at the shop; completing the order finds the marker already set.
+    const tx = createCompletionTransaction({ alreadyCredited: true });
+    database.$transaction.mockImplementation(
+      async (callback: (transaction: typeof tx) => unknown) => callback(tx)
+    );
+
+    await transitionPaidOrder({
+      orderId: 'order-1',
+      currentStatus: 'OUT_FOR_DELIVERY',
+      nextStatus: 'COMPLETED',
+      actorUserId: 'user-rider',
+    });
+
+    expect(tx.rider.update).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['RIDER_ASSIGNED', 'PICKED_UP'],
+    ['PICKED_UP', 'IN_CLEANING'],
+    ['OUT_FOR_DELIVERY', 'COMPLETED'],
+  ] as const)('will not move %s to %s unless the rider has accepted', async (from, to) => {
+    const tx = createCompletionTransaction();
+    database.$transaction.mockImplementation(
+      async (callback: (transaction: typeof tx) => unknown) => callback(tx)
+    );
+
+    await transitionPaidOrder({
+      orderId: 'order-1',
+      currentStatus: from,
+      nextStatus: to,
+      actorUserId: 'user-admin',
+    });
+
+    expect(tx.order.updateMany.mock.calls[0][0].where).toMatchObject({
+      riderId: { not: null },
+      riderAcceptedAt: { not: null },
+    });
+  });
+
+  it('does not require a rider to move a cleaned order out for delivery', async () => {
+    const tx = createCompletionTransaction();
+    database.$transaction.mockImplementation(
+      async (callback: (transaction: typeof tx) => unknown) => callback(tx)
+    );
+
+    await transitionPaidOrder({
+      orderId: 'order-1',
+      currentStatus: 'IN_CLEANING',
+      nextStatus: 'OUT_FOR_DELIVERY',
+      actorUserId: 'partner-user',
+    });
+
+    const where = tx.order.updateMany.mock.calls[0][0].where;
+    expect(where).not.toHaveProperty('riderId');
+    expect(where).not.toHaveProperty('riderAcceptedAt');
   });
 
   it('does not credit anything when the guarded transition loses the race', async () => {

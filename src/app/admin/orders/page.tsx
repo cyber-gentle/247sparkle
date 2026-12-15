@@ -18,6 +18,7 @@ type Order = {
   createdAt: string;
   customer: { user: { fullName: string; email: string; phone: string } };
   rider?: { user: { fullName: string } } | null;
+  riderAcceptedAt?: string | null;
   partner?: { id: string; businessName: string } | null;
   partnerId?: string | null;
   commissions?: {
@@ -404,6 +405,11 @@ export default function AdminOrdersPage() {
                       </td>
                       <td className="px-5 py-4 text-slate-600">
                         {order.rider?.user.fullName ?? '—'}
+                        {order.rider && !order.riderAcceptedAt ? (
+                          <span className="mt-0.5 block text-[11px] font-semibold text-amber-700">
+                            Awaiting acceptance
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-5 py-4 text-slate-600">
                         {order.partner?.businessName ?? '—'}

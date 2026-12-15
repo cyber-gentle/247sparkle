@@ -14,7 +14,8 @@ import { formatOrderNumber } from '@/lib/order-utils';
  * One alert per order and reason. The audit log is the memory, so the sweep
  * that retries every ten minutes cannot send the same email again and again.
  */
-export type AdminAttentionReason = 'NO_PARTNER_AVAILABLE' | 'NO_RIDER_FOR_RETURN';
+export type AdminAttentionReason =
+  'NO_PARTNER_AVAILABLE' | 'NO_RIDER_FOR_RETURN' | 'NO_RIDER_FOR_PICKUP';
 
 const ALERT_ACTION = 'ADMIN_ATTENTION_ALERT';
 
@@ -23,6 +24,11 @@ const COPY: Record<AdminAttentionReason, { subject: string; body: string; action
     subject: 'needs a laundry shop',
     body: 'No approved shop is available to take this order, so it is unassigned.',
     action: 'Open the order and route it to a shop manually, or bring a shop back to Available.',
+  },
+  NO_RIDER_FOR_PICKUP: {
+    subject: 'needs a rider for pickup',
+    body: 'Every rider on duty has declined or not answered this pickup, so it is back in the open jobs list with nobody assigned.',
+    action: 'Open the order and assign a rider, or contact riders to take it from the open list.',
   },
   NO_RIDER_FOR_RETURN: {
     subject: 'needs a rider for delivery',

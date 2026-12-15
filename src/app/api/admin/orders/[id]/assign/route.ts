@@ -4,7 +4,6 @@ import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { assignRiderToPaidOrder } from '@/lib/order-integrity';
-import { notifyOrderStatusChange } from '@/lib/order-notifications';
 
 const assignRiderSchema = z.object({
   riderId: z.string().min(1, 'riderId is required'),
@@ -93,16 +92,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
-    // Best-effort customer notification; never fails a committed assignment.
-    if (order.status === 'PAID_UNASSIGNED') {
-      await notifyOrderStatusChange(id, 'RIDER_ASSIGNED');
-    } else if (order.status === 'OUT_FOR_DELIVERY') {
-      await notifyOrderStatusChange(id, 'OUT_FOR_DELIVERY');
-    }
+    // The rider has been offered the job, not given it. The customer is told
+    // when the rider accepts, and the order moves only from then.
 
     return NextResponse.json(
       {
-        message: 'Rider assigned successfully',
+        message: 'Job offered to the rider. The order moves once they accept.',
         order: {
           id: updatedOrder.id,
           status: updatedOrder.status,

@@ -87,6 +87,28 @@ describe('Admin manual rider assignment', () => {
     });
   });
 
+  it('offers the job: the rider must accept before the order moves', async () => {
+    db.rider.findUnique.mockResolvedValue({ id: 'rider-1', approvalStatus: 'APPROVED' });
+    db.order.findUnique.mockResolvedValue({
+      id: 'order-1',
+      paymentStatus: 'PAID',
+      status: 'PAID_UNASSIGNED',
+      riderId: null,
+    });
+    orderIntegrity.assignRiderToPaidOrder.mockResolvedValue({
+      id: 'order-1',
+      status: 'RIDER_ASSIGNED',
+      rider: null,
+    });
+
+    const response = await assignRider(request('order-1', 'rider-1'), params('order-1'));
+    const data = await response.json();
+
+    expect(data.message).toMatch(/offered/i);
+    // An admin choosing a rider is an offer, never an acceptance on their behalf.
+    expect(orderIntegrity.assignRiderToPaidOrder.mock.calls[0][0]).not.toHaveProperty('accepted');
+  });
+
   it('assigns an approved rider to an order that is OUT_FOR_DELIVERY', async () => {
     db.rider.findUnique.mockResolvedValue({
       id: 'rider-2',
