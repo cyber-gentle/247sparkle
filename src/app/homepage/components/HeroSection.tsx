@@ -1,104 +1,33 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import AppImage from '@/components/ui/AppImage';
-import { ArrowRight, ChevronDown, Phone, ShieldCheck } from 'lucide-react';
+import { SITE } from '@/lib/site';
+import {
+  ArrowRight,
+  ChevronDown,
+  Phone,
+  ShieldCheck,
+  Truck,
+  Tag,
+  Lock,
+  BadgeCheck,
+} from 'lucide-react';
 
-// Claims that are true pre-launch — no fabricated order counts or ratings.
-// When real numbers exist, swap them back in here.
-const HERO_STATS: { value: number; suffix: string; label: string; decimals?: number }[] = [
-  { value: 24, suffix: '/7', label: 'Always Available' },
-  { value: 100, suffix: '%', label: 'Insured Items' },
-  { value: 100, suffix: '%', label: 'Secure Payments' },
+// The four promises shown under the hero. Each one is a fact about how the
+// service works today — no counts or ratings are displayed until real ones
+// exist to show.
+const HERO_INDICATORS = [
+  { icon: Truck, label: 'Pickup & Delivery' },
+  { icon: Tag, label: 'Transparent Pricing' },
+  { icon: Lock, label: 'Secure Payments' },
+  { icon: BadgeCheck, label: 'Reliable Service' },
 ];
 
-function CountUpNumber({
-  value,
-  suffix = '',
-  decimals = 0,
-}: {
-  value: number;
-  suffix?: string;
-  decimals?: number;
-}) {
-  const [displayValue, setDisplayValue] = useState(0);
-  const wrapperRef = useRef<HTMLSpanElement>(null);
-
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setDisplayValue(value);
-      return;
-    }
-
-    const node = wrapperRef.current;
-    if (!node) return;
-
-    let frameId = 0;
-
-    function run() {
-      const duration = 1800;
-      const start = performance.now();
-
-      function animate(now: number) {
-        const progress = Math.min((now - start) / duration, 1);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        setDisplayValue(value * eased);
-
-        if (progress < 1) {
-          frameId = requestAnimationFrame(animate);
-        } else {
-          // Land exactly on the figure; easing can leave it a hair short.
-          setDisplayValue(value);
-        }
-      }
-
-      frameId = requestAnimationFrame(animate);
-    }
-
-    // Counting on mount means the animation plays behind the page load and is
-    // over before anyone looks. Tie it to the strip entering the viewport and
-    // let it replay on the way back, so the effect is actually seen.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          cancelAnimationFrame(frameId);
-          setDisplayValue(0);
-          run();
-        });
-      },
-      { threshold: 0.4 }
-    );
-
-    observer.observe(node);
-
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frameId);
-    };
-  }, [value]);
-
-  // Never round up mid-count: a stat that reads "21/7" on first paint looks
-  // like a typo, which is the opposite of what a proof point should do.
-  const formatted =
-    decimals > 0
-      ? displayValue.toFixed(decimals)
-      : Math.floor(displayValue).toLocaleString('en-US');
-
-  return (
-    <span ref={wrapperRef} className="tabular-nums" aria-label={`${value}${suffix}`} role="text">
-      <span aria-hidden="true">
-        {formatted}
-        {suffix}
-      </span>
-    </span>
-  );
-}
-
 export default function HeroSection() {
-  const scrollToHowItWorks = () => {
-    const el = document.getElementById('how-it-works');
+  const scrollToServices = () => {
+    const el = document.getElementById('services');
     if (el) el?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -106,9 +35,7 @@ export default function HeroSection() {
     <section className="relative isolate flex min-h-[100svh] flex-col justify-end overflow-hidden bg-[#0B0630] pt-24 lg:justify-center lg:pt-0">
       {/*
         The photograph is the content: a laundry set with the brand painted on
-        the wall behind. It used to be sized with object-contain on dark navy,
-        which letterboxed it and left its own lettering fighting the headline
-        on top. Now it is cropped to cover and pushed right, so the right half
+        the wall behind, cropped to cover and pushed right so the right half
         of the frame keeps the brand and the left half is ours.
       */}
       <div className="absolute inset-0 z-0">
@@ -117,14 +44,9 @@ export default function HeroSection() {
           alt="A bright laundry room with an ironing board, folded towels and washing machines"
           fill
           priority
-          /* On a phone the crop is a narrow vertical slice; centring it puts the
-             photo's painted wall lettering directly behind the headline.
-             Biasing downward lands on the machines and baskets instead. */
-          /* At 1440x900 the photo must be cropped vertically (it renders
-             1440x1196). The painted "247" occupies only rows 77-315, so a
-             centred crop slices the numerals off the top edge. Pinning to the
-             top keeps the whole sign in frame; the horizontal bias only
-             matters on narrow screens, where the crop is the other way. */
+          /* On a phone the crop is a narrow vertical slice; biasing downward
+             lands on the machines and baskets instead of the wall lettering.
+             On wide screens pinning to the top keeps the painted sign whole. */
           className="object-cover object-[62%_78%] lg:object-[70%_0%]"
           sizes="100vw"
         />
@@ -134,6 +56,22 @@ export default function HeroSection() {
 
       {/* Content */}
       <div className="relative z-20 mx-auto w-full max-w-screen-2xl px-5 pb-16 pt-6 sm:px-6 lg:px-10 lg:pb-24">
+        {/* Certificate badge: inside the content container so it sits above the
+            brand rule instead of being crossed by it. */}
+        <div className="pointer-events-none absolute bottom-6 right-10 z-10 hidden lg:block">
+          <div className="w-52 rounded-2xl bg-[#F5C200] p-4 shadow-gold">
+            <div className="mb-1 flex items-center gap-1.5">
+              <ShieldCheck size={14} className="text-[#1A0A5E]" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#1A0A5E]">
+                Verified certificate
+              </span>
+            </div>
+            <p className="text-xs font-semibold leading-snug text-[#1A0A5E]">
+              Every completed fumigation comes with a certificate you can verify online.
+            </p>
+          </div>
+        </div>
+
         <div className="max-w-xl lg:max-w-2xl">
           {/* Label */}
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#F5C200]/40 bg-[#F5C200]/15 px-3.5 py-1.5 backdrop-blur-sm">
@@ -141,20 +79,19 @@ export default function HeroSection() {
             <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#F5C200] sm:text-[11px] sm:tracking-[0.14em]">
               <span className="sm:hidden">Otukpo · Laundry &amp; Cleaning</span>
               <span className="hidden sm:inline">
-                Otukpo&apos;s on-demand laundry &amp; cleaning
+                Otukpo&apos;s laundry, cleaning &amp; fumigation service
               </span>
             </span>
           </div>
 
           {/* Headline */}
-          <h1 className="text-balance text-[2.15rem] font-extrabold leading-[1.06] tracking-[-0.02em] text-white sm:text-5xl lg:text-[3.6rem] xl:text-[4.1rem]">
-            Laundry &amp; cleaning,{' '}
-            <span className="text-[#F5C200]">collected, cleaned and returned.</span>
+          <h1 className="text-balance text-[2.3rem] font-extrabold leading-[1.05] tracking-[-0.02em] text-white sm:text-5xl lg:text-[3.7rem] xl:text-[4.2rem]">
+            A Cleaner Life <span className="text-[#F5C200]">Starts Here.</span>
           </h1>
 
           <p className="mt-4 max-w-lg text-[0.98rem] leading-relaxed text-white/85 sm:text-lg">
-            Laundry, home cleaning, office cleaning and fumigation — picked up from your door and
-            delivered back on time. Pay securely by card, no cash needed.
+            From professional laundry care to spotless homes, organised workplaces and reliable
+            fumigation, 247Sparkle makes keeping your environment clean easier.
           </p>
 
           {/* CTAs */}
@@ -163,71 +100,58 @@ export default function HeroSection() {
               href="/customer/signup"
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F5C200] px-7 py-3.5 text-[0.95rem] font-bold text-[#1A0A5E] shadow-gold transition-all duration-150 hover:bg-[#E6B000] active:scale-95"
             >
-              Book a service
+              Book a Service
               <ArrowRight size={18} />
             </Link>
-            <button
-              onClick={scrollToHowItWorks}
+            <Link
+              href="/services"
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 px-7 py-3.5 text-[0.95rem] font-bold text-white backdrop-blur-sm transition-all duration-150 hover:bg-white/10 active:scale-95"
             >
-              How it works
+              Explore Our Services
               <ChevronDown size={18} />
-            </button>
+            </Link>
             {/* On phones the header already carries a call button; a third
                 stacked control here just delays the proof strip. */}
             <a
-              href="tel:09039661885"
+              href={SITE.phoneHref}
               className="hidden items-center justify-center gap-2 px-3 py-3 text-[0.95rem] font-semibold text-white/80 transition-colors hover:text-white sm:inline-flex"
             >
               <Phone size={16} className="text-[#F5C200]" />
-              0903 966 1885
+              {SITE.phoneDisplay}
             </a>
           </div>
-        </div>
 
-        {/* Proof strip — a bar rather than loose numbers, so it reads as fact not decoration. */}
-        <div className="mt-10 grid max-w-2xl grid-cols-3 divide-x divide-white/15 rounded-2xl border border-white/15 bg-white/[0.07] backdrop-blur-md">
-          {HERO_STATS.map((stat) => (
-            <div
-              key={`hero-stat-${stat.label}`}
-              className="px-4 py-3.5 text-center sm:px-5 sm:py-4"
-            >
-              <div className="font-mono-nums text-xl font-extrabold text-[#F5C200] sm:text-2xl">
-                <CountUpNumber value={stat.value} suffix={stat.suffix} decimals={stat.decimals} />
-              </div>
-              <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-white/60 sm:text-[11px]">
-                {stat.label}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="pointer-events-none absolute bottom-28 right-6 z-10 hidden lg:block">
-        <div className="w-52 rounded-2xl bg-[#F5C200] p-4 shadow-gold">
-          <div className="mb-1 flex items-center gap-1.5">
-            <ShieldCheck size={14} className="text-[#1A0A5E]" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#1A0A5E]">
-              Verified certificate
-            </span>
+          {/* Supporting indicators — a bar rather than loose numbers, so it reads as fact not decoration. */}
+          <div className="mt-10 grid max-w-2xl grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/15 bg-white/10 backdrop-blur-md sm:grid-cols-4">
+            {HERO_INDICATORS.map((indicator) => {
+              const Icon = indicator.icon;
+              return (
+                <div
+                  key={`hero-indicator-${indicator.label}`}
+                  className="flex items-center gap-2 bg-[#0B0630]/45 px-3.5 py-3 sm:px-4 sm:py-3.5"
+                >
+                  <Icon size={15} className="shrink-0 text-[#F5C200]" aria-hidden="true" />
+                  <span className="text-[11px] font-semibold leading-tight text-white/85 sm:text-xs">
+                    {indicator.label}
+                  </span>
+                </div>
+              );
+            })}
           </div>
-          <p className="text-xs font-semibold leading-snug text-[#1A0A5E]">
-            Every fumigation ends with an official certificate, verifiable online.
-          </p>
         </div>
       </div>
 
       {/* Scroll cue */}
       <button
-        onClick={scrollToHowItWorks}
+        onClick={scrollToServices}
         className="absolute bottom-5 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-1 text-white/50 transition-colors hover:text-white lg:flex"
-        aria-label="Scroll to how it works"
+        aria-label="Scroll to services"
       >
         <span className="text-[10px] font-medium uppercase tracking-[0.2em]">Explore</span>
         <ChevronDown size={18} className="animate-bounce" />
       </button>
 
-      {/* A thin brand rule under the hero, so the photo does not collide with the white section. */}
+      {/* A thin brand rule under the hero, so the photo does not collide with the next section. */}
       <div className="relative z-20 h-1 w-full bg-gradient-to-r from-[#F5C200] via-[#CC0000] to-[#1A0A5E]" />
     </section>
   );
