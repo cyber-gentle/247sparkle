@@ -3,7 +3,8 @@ import { z } from 'zod';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
-import { notifyOrderStatusChange } from '@/lib/order-notifications';
+import { notifyOrderStatusChange, sendDropoffInstructions } from '@/lib/order-notifications';
+import { isDropoffOrder } from '@/lib/dropoff';
 import { raiseAdminAttention } from '@/lib/admin-alerts';
 import { findNextPartner, offerOrderToPartner } from '@/lib/partner-routing';
 import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
@@ -60,10 +61,19 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         partnerAcceptedAt: true,
         partnerRejectedAt: true,
         declinedPartnerIds: true,
+        serviceType: true,
+        pickupOption: true,
       },
     });
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
-    if (order.status !== 'PICKED_UP' && order.status !== 'IN_CLEANING') {
+    const dropoff = isDropoffOrder(order);
+    // A drop-off order is waiting for its shop straight after payment; every
+    // other order only reaches a shop once a rider has the items.
+    const answerable =
+      order.status === 'PICKED_UP' ||
+      order.status === 'IN_CLEANING' ||
+      (dropoff && order.status === 'PAID_UNASSIGNED');
+    if (!answerable) {
       return NextResponse.json(
         { error: 'Only orders waiting for the shop can be accepted' },
         { status: 409 }
@@ -87,6 +97,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           changes: JSON.stringify({ partnerId: partner.id }),
         },
       });
+      // The customer is told where to go only now, once a shop has said yes.
+      if (dropoff) void sendDropoffInstructions(id).catch(() => undefined);
       return NextResponse.json({ message: 'Order accepted' });
     }
 
@@ -130,7 +142,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
     // Every shop has now declined or is unavailable: an admin has to route it.
     if (!reoffered) {
-      void raiseAdminAttention(id, 'NO_PARTNER_AVAILABLE');
+      void raiseAdminAttention(id, dropoff ? 'NO_PARTNER_FOR_DROPOFF' : 'NO_PARTNER_AVAILABLE');
     }
 
     await prisma.auditLog.create({

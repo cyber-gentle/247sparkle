@@ -9,7 +9,10 @@ const riders = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/partner-response-expiry', () => expiry);
+const dropoffs = vi.hoisted(() => ({ sweepUnroutedDropoffs: vi.fn() }));
+
 vi.mock('@/lib/rider-routing', () => riders);
+vi.mock('@/lib/dropoff', () => dropoffs);
 
 import { POST } from '@/app/api/cron/partner-responses/route';
 
@@ -32,6 +35,7 @@ describe('POST /api/cron/partner-responses', () => {
       unassigned: 1,
       skipped: 0,
     });
+    dropoffs.sweepUnroutedDropoffs.mockResolvedValue({ examined: 1, routed: 1, stillWaiting: 0 });
     riders.expireRiderOffers.mockResolvedValue({ examined: 4, moved: 3 });
     riders.sweepReturnDeliveries.mockResolvedValue({ examined: 2, assigned: 1, stillWaiting: 1 });
   });
@@ -53,6 +57,13 @@ describe('POST /api/cron/partner-responses', () => {
 
     expect(riders.expireRiderOffers).toHaveBeenCalledTimes(1);
     expect((await response.json()).riderOffers).toEqual({ examined: 4, moved: 3 });
+  });
+
+  it('offers paid drop-off orders that no shop holds', async () => {
+    const response = await POST(request({ 'x-cron-secret': 'sweep-secret' }));
+
+    expect(dropoffs.sweepUnroutedDropoffs).toHaveBeenCalledTimes(1);
+    expect((await response.json()).dropoffs).toEqual({ examined: 1, routed: 1, stillWaiting: 0 });
   });
 
   it('also retries ready orders that still have no rider', async () => {

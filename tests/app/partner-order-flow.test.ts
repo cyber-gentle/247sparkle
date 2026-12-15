@@ -37,7 +37,10 @@ vi.mock('@/lib/order-integrity', () => ({
   transitionPaidOrder: orderIntegrity.transitionPaidOrder,
 }));
 vi.mock('@/lib/api-auth', () => ({ requireRole: authLib.requireRole }));
+const partnerNotices = vi.hoisted(() => ({ sendPartnerNewOrderNotice: vi.fn() }));
+
 vi.mock('@/lib/rider-routing', () => riderRouting);
+vi.mock('@/lib/partner-order-notifications', () => partnerNotices);
 vi.mock('@/lib/api-rate-limit', () => ({
   rateLimitRequest: rateLimitLib.rateLimitRequest,
   RATE_LIMIT_POLICIES: rateLimitLib.RATE_LIMIT_POLICIES,
@@ -133,6 +136,66 @@ describe('Admin assign-partner', () => {
     expect(response.status).toBe(200);
     expect(data.order.partner.businessName).toBe('Sparkle Wash');
     expect(db.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes a paid drop-off order to a shop with no rider, and tells the shop', async () => {
+    partnerNotices.sendPartnerNewOrderNotice.mockResolvedValue(true);
+    db.partner.findUnique.mockResolvedValue({ id: 'partner-1', approvalStatus: 'APPROVED' });
+    db.order.findUnique.mockResolvedValue(
+      eligibleOrder({
+        status: 'PAID_UNASSIGNED',
+        riderId: null,
+        serviceType: 'LAUNDRY',
+        pickupOption: 'PARTNER_DROPOFF',
+      })
+    );
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    transactionWith({
+      order: {
+        updateMany,
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'order-1',
+          status: 'PAID_UNASSIGNED',
+          partner: { id: 'partner-1', businessName: 'Sparkle Wash', workloadStatus: 'AVAILABLE' },
+        }),
+      },
+      auditLog: { create: vi.fn().mockResolvedValue({}) },
+    });
+
+    const response = await assignPartner(
+      putRequest('http://localhost/api/admin/orders/order-1/assign-partner', {
+        partnerId: 'partner-1',
+      }),
+      routeParams('order-1')
+    );
+
+    expect(response.status).toBe(200);
+    const where = updateMany.mock.calls[0][0].where;
+    expect(where).not.toHaveProperty('riderId');
+    expect(where.status.in).toContain('PAID_UNASSIGNED');
+    expect(partnerNotices.sendPartnerNewOrderNotice).toHaveBeenCalledWith('order-1');
+  });
+
+  it('still refuses an unpicked-up order with no rider when it is not a drop-off', async () => {
+    db.partner.findUnique.mockResolvedValue({ id: 'partner-1', approvalStatus: 'APPROVED' });
+    db.order.findUnique.mockResolvedValue(
+      eligibleOrder({
+        status: 'PAID_UNASSIGNED',
+        riderId: null,
+        serviceType: 'LAUNDRY',
+        pickupOption: 'HOME_PICKUP',
+      })
+    );
+
+    const response = await assignPartner(
+      putRequest('http://localhost/api/admin/orders/order-1/assign-partner', {
+        partnerId: 'partner-1',
+      }),
+      routeParams('order-1')
+    );
+
+    expect(response.status).toBe(409);
+    expect(db.$transaction).not.toHaveBeenCalled();
   });
 
   it('returns 404 for an unknown partner', async () => {

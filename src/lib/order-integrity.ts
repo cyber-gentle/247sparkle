@@ -15,6 +15,7 @@ import { logger } from '@/lib/logger';
 import { findNextPartner, offerOrderToPartner } from '@/lib/partner-routing';
 import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
 import { raiseAdminAttention } from '@/lib/admin-alerts';
+import { isDropoffOrder, routeDropoffOrder } from '@/lib/dropoff';
 
 type DatabaseTransaction = Prisma.TransactionClient;
 
@@ -115,6 +116,18 @@ export async function confirmOrderPayment(
       };
     });
 
+    // A paid drop-off order goes straight to a shop: there is no rider leg to
+    // wait for. Routing is best effort here (the sweep retries), so a failure
+    // can never turn a payment that went through into an error.
+    if (!outcome.alreadyProcessed && outcome.order && isDropoffOrder(outcome.order)) {
+      await routeDropoffOrder(order.id).catch((error) =>
+        logger.warn('dropoff_routing_failed', {
+          orderId: order.id,
+          error: error instanceof Error ? error.message : 'unknown',
+        })
+      );
+    }
+
     return { ok: true, ...outcome };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
@@ -163,10 +176,26 @@ export async function assignRiderToPaidOrder({
   return prisma.$transaction(async (tx: DatabaseTransaction) => {
     const currentOrder = await tx.order.findUnique({
       where: { id: orderId },
-      select: { status: true, paymentStatus: true, riderId: true },
+      select: {
+        status: true,
+        paymentStatus: true,
+        riderId: true,
+        serviceType: true,
+        pickupOption: true,
+      },
     });
 
     if (!currentOrder || currentOrder.paymentStatus !== 'PAID') {
+      return null;
+    }
+
+    // The customer brings and collects a drop-off order themselves. Orders that
+    // already have a rider on the pickup (made before drop-off had its own
+    // route) are untouched, because they are past these two statuses.
+    if (
+      isDropoffOrder(currentOrder) &&
+      (currentOrder.status === 'PAID_UNASSIGNED' || currentOrder.status === 'OUT_FOR_DELIVERY')
+    ) {
       return null;
     }
 
@@ -380,9 +409,17 @@ export async function transitionPaidOrder({
     // regardless of what the caller validated.
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { serviceType: true, riderId: true },
+      select: { serviceType: true, riderId: true, pickupOption: true },
     });
     const isLaundry = order?.serviceType === 'LAUNDRY';
+    const isDropoff = !!order && isDropoffOrder(order);
+
+    // Straight from payment to cleaning is the shop receiving a drop-off. For
+    // anything else it would skip the pickup, so refuse it here regardless of
+    // what the caller checked.
+    if (currentStatus === 'PAID_UNASSIGNED' && nextStatus === 'IN_CLEANING' && !isDropoff) {
+      throw new Error('Only drop-off orders can go straight to cleaning');
+    }
 
     if (isLaundry && (ON_SITE_STATUSES as readonly string[]).includes(nextStatus)) {
       throw new Error(`Laundry orders cannot transition to ${nextStatus}`);
@@ -393,7 +430,11 @@ export async function transitionPaidOrder({
 
     // Laundry pickup and return delivery legs require an assigned rider;
     // IN_CLEANING -> OUT_FOR_DELIVERY is partner-handled and requires no rider.
-    const requiresRider = isLaundry && currentStatus !== 'IN_CLEANING';
+    // A drop-off order has no rider at all: the shop receives the items and
+    // hands them back, so those two steps need a shop instead.
+    const dropoffShopStep =
+      isDropoff && (currentStatus === 'PAID_UNASSIGNED' || currentStatus === 'OUT_FOR_DELIVERY');
+    const requiresRider = isLaundry && currentStatus !== 'IN_CLEANING' && !dropoffShopStep;
 
     const transition = await tx.order.updateMany({
       where: {
@@ -403,6 +444,8 @@ export async function transitionPaidOrder({
         // A rider who was merely offered the leg has not agreed to it, and an
         // order must not move on their say-so or an admin's until they have.
         ...(requiresRider ? { riderId: { not: null }, riderAcceptedAt: { not: null } } : {}),
+        // The shop is who receives and hands back a drop-off, so one must hold it.
+        ...(dropoffShopStep ? { partnerId: { not: null } } : {}),
       },
       data: {
         status: nextStatus,

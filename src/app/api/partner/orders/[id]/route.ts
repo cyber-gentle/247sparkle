@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { PARTNER_REVENUE_SHARE } from '@/lib/commission-rates';
+import { isDropoffOrder } from '@/lib/dropoff';
 
 /**
  * GET /api/partner/orders/[id] - Full detail for one of this partner's orders.
@@ -51,6 +52,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           createdAt: order.createdAt,
           completedAt: order.status === 'COMPLETED' ? order.updatedAt : null,
           canMarkReady: order.status === 'IN_CLEANING',
+          isDropoff: isDropoffOrder(order),
+          canMarkReceived:
+            isDropoffOrder(order) &&
+            order.status === 'PAID_UNASSIGNED' &&
+            !!order.partnerAcceptedAt,
+          canHandOver: isDropoffOrder(order) && order.status === 'OUT_FOR_DELIVERY',
           partnerAcceptedAt: order.partnerAcceptedAt,
           scheduledDate: order.scheduledDate,
           scheduledTime: order.scheduledTime,

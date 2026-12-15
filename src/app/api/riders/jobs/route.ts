@@ -77,6 +77,9 @@ export async function GET(request: NextRequest) {
         paymentStatus: 'PAID',
         riderId: null, // No rider assigned yet
         serviceType: 'LAUNDRY', // Rider dispatch applies to laundry orders only
+        // Drop-off customers bring and collect their own items, so there is no
+        // trip for a rider. NULL (older orders) means home pickup and stays in.
+        OR: [{ pickupOption: null }, { pickupOption: { not: 'PARTNER_DROPOFF' } }],
       },
       include: {
         customer: {

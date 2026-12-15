@@ -4,6 +4,8 @@ import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { PARTNER_RESPONSE_WINDOW_MS } from '@/lib/order-state';
+import { isDropoffOrder } from '@/lib/dropoff';
+import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
 
 const assignPartnerSchema = z.object({
   partnerId: z.string().min(1, 'partnerId is required'),
@@ -14,7 +16,8 @@ const assignPartnerSchema = z.object({
  * partner for cleaning (admin only).
  *
  * Eligible orders have been picked up (a rider is assigned and the status is
- * PICKED_UP or IN_CLEANING), are paid, and have no partner yet. The guarded
+ * PICKED_UP or IN_CLEANING), are paid, and have no partner yet. A drop-off
+ * order has no rider: it is eligible while it waits, paid, in PAID_UNASSIGNED. The guarded
  * updateMany makes the assignment atomic: a replayed or concurrent request
  * finds the order already routed and returns 409.
  */
@@ -45,7 +48,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const order = await prisma.order.findUnique({
       where: { id },
-      select: { id: true, paymentStatus: true, status: true, riderId: true, partnerId: true },
+      select: {
+        id: true,
+        paymentStatus: true,
+        status: true,
+        riderId: true,
+        partnerId: true,
+        serviceType: true,
+        pickupOption: true,
+      },
     });
 
     if (!order) {
@@ -59,13 +70,17 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         { status: 409 }
       );
     }
-    if (order.paymentStatus !== 'PAID' || !order.riderId) {
+    const dropoff = isDropoffOrder(order);
+    if (order.paymentStatus !== 'PAID' || (!dropoff && !order.riderId)) {
       return NextResponse.json(
         { error: 'Only paid orders that have been picked up can be routed to a partner' },
         { status: 409 }
       );
     }
-    if (!['PICKED_UP', 'IN_CLEANING'].includes(order.status)) {
+    const routableStatuses = dropoff
+      ? ['PAID_UNASSIGNED', 'PICKED_UP', 'IN_CLEANING']
+      : ['PICKED_UP', 'IN_CLEANING'];
+    if (!routableStatuses.includes(order.status)) {
       return NextResponse.json(
         { error: 'Orders can only be routed to a partner while picked up or in cleaning' },
         { status: 409 }
@@ -77,9 +92,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         where: {
           id,
           partnerId: null,
-          riderId: { not: null },
+          ...(dropoff ? {} : { riderId: { not: null } }),
           paymentStatus: 'PAID',
-          status: { in: ['PICKED_UP', 'IN_CLEANING'] },
+          status: { in: routableStatuses },
         },
         data: {
           partnerId,
@@ -122,6 +137,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         { status: 409 }
       );
     }
+
+    // A shop that was just handed an order has to hear about it.
+    if (dropoff) void sendPartnerNewOrderNotice(id).catch(() => undefined);
 
     return NextResponse.json(
       {

@@ -26,6 +26,10 @@ interface PartnerOrder {
   partnerPayout: number;
   createdAt: string;
   canMarkReady: boolean;
+  // Drop-off: the customer brings the items in and collects them, no rider.
+  isDropoff?: boolean;
+  canMarkReceived?: boolean;
+  canHandOver?: boolean;
   customer: { name: string; phone: string };
   rider: { name: string; phone: string } | null;
   itemCount: number;
@@ -58,6 +62,9 @@ interface PartnerOrderDetail {
   createdAt: string;
   completedAt: string | null;
   canMarkReady: boolean;
+  isDropoff?: boolean;
+  canMarkReceived?: boolean;
+  canHandOver?: boolean;
   // Present on the detail payload; the panel needs it to tell an unanswered
   // routed order from one this shop has already taken on.
   partnerAcceptedAt?: string | null;
@@ -94,13 +101,27 @@ function formatNaira(kobo: number): string {
  * have already been handed over and the order is in cleaning.
  */
 function needsShopAnswer(order: { status: string; partnerAcceptedAt?: string | null }) {
+  // PAID_UNASSIGNED with a shop on it is a drop-off order awaiting its shop.
   return (
-    (order.status === 'PICKED_UP' || order.status === 'IN_CLEANING') && !order.partnerAcceptedAt
+    (order.status === 'PAID_UNASSIGNED' ||
+      order.status === 'PICKED_UP' ||
+      order.status === 'IN_CLEANING') &&
+    !order.partnerAcceptedAt
   );
+}
+
+/** The status as the shop should read it: a drop-off order has no delivery. */
+function shopStatusLabel(order: { status: string; isDropoff?: boolean }) {
+  if (order.isDropoff) {
+    if (order.status === 'PAID_UNASSIGNED') return 'AWAITING DROP-OFF';
+    if (order.status === 'OUT_FOR_DELIVERY') return 'READY TO COLLECT';
+  }
+  return order.status.replace(/_/g, ' ');
 }
 
 const ORDER_STATUS_COLORS: Record<string, string> = {
   RIDER_ASSIGNED: 'bg-blue-100 text-blue-700',
+  PAID_UNASSIGNED: 'bg-amber-100 text-amber-700',
   PICKED_UP: 'bg-indigo-100 text-indigo-700',
   IN_CLEANING: 'bg-purple-100 text-purple-700',
   OUT_FOR_DELIVERY: 'bg-cyan-100 text-cyan-700',
@@ -269,6 +290,31 @@ export default function PartnerDashboardPage() {
       }
       toast.success('Order marked ready for pickup');
       fetchOrders();
+      if (selectedOrderId === orderId) fetchOrderDetail(orderId);
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setBusyOrderId('');
+    }
+  };
+
+  // The two drop-off steps that only the shop can take: the customer's items
+  // arrived, and the customer collected them.
+  const markDropoffStep = async (orderId: string, step: 'received' | 'collected') => {
+    setBusyOrderId(orderId);
+    try {
+      const response = await fetch(`/api/partner/orders/${orderId}/${step}`, {
+        method: 'PUT',
+        credentials: 'include',
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast.error(data.error ?? 'Could not update the order');
+        return;
+      }
+      toast.success(data.message ?? 'Order updated');
+      fetchOrders();
+      fetchEarnings();
       if (selectedOrderId === orderId) fetchOrderDetail(orderId);
     } catch {
       toast.error('Network error');
@@ -584,7 +630,7 @@ export default function PartnerDashboardPage() {
                         <div className="mt-0.5 flex items-center justify-between gap-2">
                           <p className="truncate text-xs text-slate-500">
                             {order.itemCount} item{order.itemCount === 1 ? '' : 's'} ·{' '}
-                            {order.status.replace(/_/g, ' ').toLowerCase()}
+                            {shopStatusLabel(order).toLowerCase()}
                           </p>
                           <span
                             className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -768,7 +814,7 @@ export default function PartnerDashboardPage() {
                 </p>
               ) : activeOrders.length === 0 ? (
                 <p className="text-sm text-gray-500 text-center py-8">
-                  No active orders. New pickups routed to your shop will appear here.
+                  No active orders. New orders routed to your shop will appear here.
                 </p>
               ) : (
                 <div className="space-y-4">
@@ -799,7 +845,7 @@ export default function PartnerDashboardPage() {
                               ORDER_STATUS_COLORS[order.status] ?? 'bg-gray-100 text-gray-700'
                             }`}
                           >
-                            {order.status.replace(/_/g, ' ')}
+                            {shopStatusLabel(order)}
                           </span>
                         </div>
 
@@ -909,7 +955,46 @@ export default function PartnerDashboardPage() {
                           ) : (
                             <CheckCheck size={16} />
                           )}
-                          Mark Ready for Pickup
+                          {order.isDropoff ? 'Mark Ready for Collection' : 'Mark Ready for Pickup'}
+                        </button>
+                      )}
+
+                      {order.isDropoff &&
+                        order.status === 'PAID_UNASSIGNED' &&
+                        order.partnerAcceptedAt &&
+                        !order.canMarkReceived && (
+                          <p className="text-sm text-slate-600">
+                            Accepted. The customer has been told to bring the items here.
+                          </p>
+                        )}
+
+                      {order.canMarkReceived && (
+                        <button
+                          onClick={() => markDropoffStep(order.id, 'received')}
+                          disabled={busyOrderId === order.id}
+                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#120843] disabled:opacity-60 sm:w-auto sm:self-start"
+                        >
+                          {busyOrderId === order.id ? (
+                            <Loader size={16} className="animate-spin" />
+                          ) : (
+                            <CheckCheck size={16} />
+                          )}
+                          Items received from customer
+                        </button>
+                      )}
+
+                      {order.canHandOver && (
+                        <button
+                          onClick={() => markDropoffStep(order.id, 'collected')}
+                          disabled={busyOrderId === order.id}
+                          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#120843] disabled:opacity-60 sm:w-auto sm:self-start"
+                        >
+                          {busyOrderId === order.id ? (
+                            <Loader size={16} className="animate-spin" />
+                          ) : (
+                            <CheckCheck size={16} />
+                          )}
+                          Customer has collected
                         </button>
                       )}
                     </div>
@@ -951,7 +1036,7 @@ export default function PartnerDashboardPage() {
                     ORDER_STATUS_COLORS[orderDetail.status] ?? 'bg-gray-100 text-gray-700'
                   }`}
                 >
-                  {orderDetail.status.replace(/_/g, ' ')}
+                  {shopStatusLabel(orderDetail)}
                 </span>
               )}
             </div>
@@ -1190,7 +1275,39 @@ export default function PartnerDashboardPage() {
                       ) : (
                         <CheckCheck size={16} />
                       )}
-                      Mark Ready for Pickup
+                      {orderDetail.isDropoff
+                        ? 'Mark Ready for Collection'
+                        : 'Mark Ready for Pickup'}
+                    </button>
+                  )}
+
+                  {orderDetail.canMarkReceived && (
+                    <button
+                      onClick={() => markDropoffStep(orderDetail.id, 'received')}
+                      disabled={busyOrderId === orderDetail.id}
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#120843] disabled:opacity-60 sm:w-auto"
+                    >
+                      {busyOrderId === orderDetail.id ? (
+                        <Loader size={16} className="animate-spin" />
+                      ) : (
+                        <CheckCheck size={16} />
+                      )}
+                      Items received from customer
+                    </button>
+                  )}
+
+                  {orderDetail.canHandOver && (
+                    <button
+                      onClick={() => markDropoffStep(orderDetail.id, 'collected')}
+                      disabled={busyOrderId === orderDetail.id}
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#120843] disabled:opacity-60 sm:w-auto"
+                    >
+                      {busyOrderId === orderDetail.id ? (
+                        <Loader size={16} className="animate-spin" />
+                      ) : (
+                        <CheckCheck size={16} />
+                      )}
+                      Customer has collected
                     </button>
                   )}
                 </>

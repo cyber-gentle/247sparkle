@@ -52,6 +52,16 @@ describe('raiseAdminAttention', () => {
     expect(mail.sendEmail.mock.calls[0][0].subject).toContain('needs a laundry shop');
   });
 
+  it('says a drop-off customer is waiting to be told where to go', async () => {
+    process.env.ADMIN_ALERT_EMAIL = 'ops@example.com';
+
+    await raiseAdminAttention('order-1', 'NO_PARTNER_FOR_DROPOFF');
+
+    const message = mail.sendEmail.mock.calls[0][0];
+    expect(message.subject).toContain('needs a shop for drop-off');
+    expect(message.text).toMatch(/cannot be told where to go/);
+  });
+
   it('sends one alert per order and reason, however often the sweep retries', async () => {
     db.auditLog.findFirst.mockResolvedValue({ id: 'earlier' });
 

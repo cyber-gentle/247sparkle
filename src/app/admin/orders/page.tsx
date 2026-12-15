@@ -12,6 +12,7 @@ import LiveBadge from '@/components/ui/LiveBadge';
 type Order = {
   id: string;
   serviceType: string;
+  pickupOption?: string | null;
   status: string;
   paymentStatus: string;
   totalAmount: number;
@@ -76,6 +77,20 @@ const NEXT_STATUSES: Record<string, string[]> = {
   IN_PROGRESS: ['COMPLETED'],
   OUT_FOR_DELIVERY: ['COMPLETED'],
 };
+
+const isDropoff = (order: { serviceType: string; pickupOption?: string | null }) =>
+  order.serviceType === 'LAUNDRY' && order.pickupOption === 'PARTNER_DROPOFF';
+
+// A paid drop-off order goes to a shop, not a rider, so its first step is the
+// shop receiving the items.
+function nextStatusesFor(order: {
+  status: string;
+  serviceType: string;
+  pickupOption?: string | null;
+}) {
+  if (isDropoff(order) && order.status === 'PAID_UNASSIGNED') return ['IN_CLEANING'];
+  return NEXT_STATUSES[order.status];
+}
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -233,7 +248,10 @@ export default function AdminOrdersPage() {
   async function updateStatus(orderId: string) {
     const status =
       statusSelections[orderId] ??
-      NEXT_STATUSES[orders.find((o) => o.id === orderId)?.status ?? '']?.[0];
+      (() => {
+        const found = orders.find((o) => o.id === orderId);
+        return found ? nextStatusesFor(found)?.[0] : undefined;
+      })();
     if (!status) {
       toast.error('Select a status first');
       return;
@@ -422,6 +440,7 @@ export default function AdminOrdersPage() {
                           <Loader size={16} className="animate-spin text-slate-400" />
                         ) : order.paymentStatus === 'PAID' &&
                           order.serviceType === 'LAUNDRY' &&
+                          !isDropoff(order) &&
                           (order.status === 'PAID_UNASSIGNED' ||
                             (order.status === 'OUT_FOR_DELIVERY' && !order.rider)) ? (
                           <div className="flex items-center gap-1.5">
@@ -461,8 +480,8 @@ export default function AdminOrdersPage() {
                               <UserPlus size={14} />
                             </button>
                           </div>
-                        ) : NEXT_STATUSES[order.status] &&
-                          (order.rider || order.serviceType !== 'LAUNDRY') ? (
+                        ) : nextStatusesFor(order) &&
+                          (order.rider || order.serviceType !== 'LAUNDRY' || isDropoff(order)) ? (
                           <div className="flex items-center gap-1.5">
                             {partnerPayoutDue(order) && (
                               <button
@@ -474,7 +493,8 @@ export default function AdminOrdersPage() {
                               </button>
                             )}
                             {!order.partner &&
-                              ['PICKED_UP', 'IN_CLEANING'].includes(order.status) && (
+                              (['PICKED_UP', 'IN_CLEANING'].includes(order.status) ||
+                                (isDropoff(order) && order.status === 'PAID_UNASSIGNED')) && (
                                 <select
                                   value={partnerSelections[order.id] ?? ''}
                                   onChange={(e) =>
@@ -496,7 +516,8 @@ export default function AdminOrdersPage() {
                                 </select>
                               )}
                             {!order.partner &&
-                              ['PICKED_UP', 'IN_CLEANING'].includes(order.status) && (
+                              (['PICKED_UP', 'IN_CLEANING'].includes(order.status) ||
+                                (isDropoff(order) && order.status === 'PAID_UNASSIGNED')) && (
                                 <button
                                   onClick={() => assignPartner(order.id)}
                                   title="Route order to selected partner"
@@ -506,7 +527,7 @@ export default function AdminOrdersPage() {
                                 </button>
                               )}
                             <select
-                              value={statusSelections[order.id] ?? NEXT_STATUSES[order.status][0]}
+                              value={statusSelections[order.id] ?? nextStatusesFor(order)[0]}
                               onChange={(e) =>
                                 setStatusSelections((prev) => ({
                                   ...prev,
@@ -515,7 +536,7 @@ export default function AdminOrdersPage() {
                               }
                               className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1A0A5E]"
                             >
-                              {NEXT_STATUSES[order.status].map((s) => (
+                              {nextStatusesFor(order).map((s) => (
                                 <option key={s} value={s}>
                                   {s.replace(/_/g, ' ')}
                                 </option>
