@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const expiry = vi.hoisted(() => ({ expirePartnerResponses: vi.fn() }));
 
+const riders = vi.hoisted(() => ({ sweepReturnDeliveries: vi.fn() }));
+
 vi.mock('@/lib/partner-response-expiry', () => expiry);
+vi.mock('@/lib/rider-routing', () => riders);
 
 import { POST } from '@/app/api/cron/partner-responses/route';
 
@@ -26,6 +29,7 @@ describe('POST /api/cron/partner-responses', () => {
       unassigned: 1,
       skipped: 0,
     });
+    riders.sweepReturnDeliveries.mockResolvedValue({ examined: 2, assigned: 1, stillWaiting: 1 });
   });
 
   afterEach(() => {
@@ -38,6 +42,17 @@ describe('POST /api/cron/partner-responses', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ examined: 3, rerouted: 2, unassigned: 1 });
+  });
+
+  it('also retries ready orders that still have no rider', async () => {
+    const response = await POST(request({ 'x-cron-secret': 'sweep-secret' }));
+
+    expect(riders.sweepReturnDeliveries).toHaveBeenCalledTimes(1);
+    expect((await response.json()).returnDeliveries).toEqual({
+      examined: 2,
+      assigned: 1,
+      stillWaiting: 1,
+    });
   });
 
   it('runs for an admin session', async () => {

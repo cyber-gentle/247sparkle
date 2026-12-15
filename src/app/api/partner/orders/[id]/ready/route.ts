@@ -3,6 +3,8 @@ import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { transitionPaidOrder } from '@/lib/order-integrity';
+import { autoAssignReturnRider } from '@/lib/rider-routing';
+import { logger } from '@/lib/logger';
 
 /**
  * PUT /api/partner/orders/[id]/ready - "Mark Ready for Pickup".
@@ -71,10 +73,22 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
+    // The order now needs a rider to take it back. Pick one automatically; if
+    // nobody is on duty the admins are told, and the sweep keeps retrying.
+    // Best effort: the shop's action has already succeeded.
+    const returnRider = await autoAssignReturnRider(id).catch((error) => {
+      logger.error('return_rider_assignment_failed', {
+        orderId: id,
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      return { assigned: false as const };
+    });
+
     return NextResponse.json(
       {
         message: 'Order marked ready for pickup',
         order: { id: updatedOrder.id, status: updatedOrder.status },
+        returnDelivery: returnRider.assigned ? 'RIDER_ASSIGNED' : 'WAITING_FOR_RIDER',
       },
       { status: 200 }
     );

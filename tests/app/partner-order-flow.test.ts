@@ -21,6 +21,8 @@ const orderIntegrity = vi.hoisted(() => ({
   transitionPaidOrder: vi.fn(),
 }));
 
+const riderRouting = vi.hoisted(() => ({ autoAssignReturnRider: vi.fn() }));
+
 const authLib = vi.hoisted(() => ({
   requireRole: vi.fn(),
 }));
@@ -35,6 +37,7 @@ vi.mock('@/lib/order-integrity', () => ({
   transitionPaidOrder: orderIntegrity.transitionPaidOrder,
 }));
 vi.mock('@/lib/api-auth', () => ({ requireRole: authLib.requireRole }));
+vi.mock('@/lib/rider-routing', () => riderRouting);
 vi.mock('@/lib/api-rate-limit', () => ({
   rateLimitRequest: rateLimitLib.rateLimitRequest,
   RATE_LIMIT_POLICIES: rateLimitLib.RATE_LIMIT_POLICIES,
@@ -280,6 +283,9 @@ describe('PUT /api/partner/orders/[id]/ready', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     partnerSession();
+    // The real function always answers; a shop's action never depends on it.
+    riderRouting.autoAssignReturnRider.mockResolvedValue({ assigned: false });
+    db.order.updateMany.mockResolvedValue({ count: 0 });
   });
 
   it('marks an owned in-cleaning order ready for pickup', async () => {
@@ -308,6 +314,74 @@ describe('PUT /api/partner/orders/[id]/ready', () => {
       nextStatus: 'OUT_FOR_DELIVERY',
       actorUserId: 'partner-user',
     });
+  });
+
+  it('hands the ready order to the automatic rider assignment', async () => {
+    db.partner.findUnique.mockResolvedValue({ id: 'partner-1' });
+    db.order.findUnique.mockResolvedValue({
+      id: 'order-9',
+      partnerId: 'partner-1',
+      status: 'IN_CLEANING',
+    });
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+    orderIntegrity.transitionPaidOrder.mockResolvedValue({
+      id: 'order-9',
+      status: 'OUT_FOR_DELIVERY',
+    });
+    riderRouting.autoAssignReturnRider.mockResolvedValue({ assigned: true, riderId: 'rider-1' });
+
+    const response = await markOrderReady(
+      putRequest('http://localhost/api/partner/orders/order-9/ready', {}),
+      routeParams('order-9')
+    );
+
+    expect(riderRouting.autoAssignReturnRider).toHaveBeenCalledWith('order-9');
+    expect((await response.json()).returnDelivery).toBe('RIDER_ASSIGNED');
+  });
+
+  it('still succeeds, and says a rider is awaited, when nobody is on duty', async () => {
+    db.partner.findUnique.mockResolvedValue({ id: 'partner-1' });
+    db.order.findUnique.mockResolvedValue({
+      id: 'order-9',
+      partnerId: 'partner-1',
+      status: 'IN_CLEANING',
+    });
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+    orderIntegrity.transitionPaidOrder.mockResolvedValue({
+      id: 'order-9',
+      status: 'OUT_FOR_DELIVERY',
+    });
+    riderRouting.autoAssignReturnRider.mockResolvedValue({ assigned: false });
+
+    const response = await markOrderReady(
+      putRequest('http://localhost/api/partner/orders/order-9/ready', {}),
+      routeParams('order-9')
+    );
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).returnDelivery).toBe('WAITING_FOR_RIDER');
+  });
+
+  it('never fails the shop because rider assignment threw', async () => {
+    db.partner.findUnique.mockResolvedValue({ id: 'partner-1' });
+    db.order.findUnique.mockResolvedValue({
+      id: 'order-9',
+      partnerId: 'partner-1',
+      status: 'IN_CLEANING',
+    });
+    db.order.updateMany.mockResolvedValue({ count: 0 });
+    orderIntegrity.transitionPaidOrder.mockResolvedValue({
+      id: 'order-9',
+      status: 'OUT_FOR_DELIVERY',
+    });
+    riderRouting.autoAssignReturnRider.mockRejectedValue(new Error('db down'));
+
+    const response = await markOrderReady(
+      putRequest('http://localhost/api/partner/orders/order-9/ready', {}),
+      routeParams('order-9')
+    );
+
+    expect(response.status).toBe(200);
   });
 
   it('counts an unanswered in-cleaning order as accepted when the shop marks it ready', async () => {
