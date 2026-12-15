@@ -159,6 +159,7 @@ describe('rider job offers', () => {
       ['is not out for delivery', { status: 'IN_CLEANING' }],
       ['is not paid', { paymentStatus: 'PENDING' }],
       ['is not laundry', { serviceType: 'FUMIGATION' }],
+      ['the customer collects themselves', { pickupOption: 'PARTNER_DROPOFF' }],
     ])('does nothing for an order that %s', async (_label, patch) => {
       db.order.findUnique.mockResolvedValue({ ...readyOrder, ...patch });
 
@@ -400,6 +401,7 @@ describe('rider job offers', () => {
         serviceType: 'LAUNDRY',
         paymentStatus: 'PAID',
         riderId: null,
+        OR: [{ pickupOption: null }, { pickupOption: { not: 'PARTNER_DROPOFF' } }],
       });
     });
 

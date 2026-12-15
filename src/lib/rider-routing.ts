@@ -124,6 +124,7 @@ async function offerToNextRider(
       paymentStatus: true,
       riderId: true,
       serviceType: true,
+      pickupOption: true,
       declinedRiderIds: true,
     },
   });
@@ -131,6 +132,8 @@ async function offerToNextRider(
   if (
     !order ||
     order.serviceType !== 'LAUNDRY' ||
+    // The customer brings and collects these themselves; no rider is involved.
+    order.pickupOption === 'PARTNER_DROPOFF' ||
     order.status !== expectedStatus ||
     order.paymentStatus !== 'PAID' ||
     order.riderId
@@ -351,6 +354,8 @@ export async function sweepReturnDeliveries(): Promise<ReturnSweepResult> {
       serviceType: 'LAUNDRY',
       paymentStatus: 'PAID',
       riderId: null,
+      // NULL (older orders) means home pickup, so it must stay in.
+      OR: [{ pickupOption: null }, { pickupOption: { not: 'PARTNER_DROPOFF' } }],
     },
     select: { id: true },
     orderBy: { updatedAt: 'asc' },
