@@ -15,6 +15,23 @@ describe('customer order list privacy', () => {
     vi.clearAllMocks();
     db.customer.findUnique.mockResolvedValue({ id: 'customer-1' });
   });
+  it('lists a finished drop-off as collected, without sending the pickup option itself', async () => {
+    db.order.findMany.mockResolvedValue([
+      {
+        id: 'order-1',
+        serviceType: 'LAUNDRY',
+        status: 'COMPLETED',
+        pickupOption: 'PARTNER_DROPOFF',
+        paymentStatus: 'PAID',
+        totalAmount: 1000,
+        createdAt: new Date(),
+        items: [],
+      },
+    ]);
+    const body = await (await GET(request('CUSTOMER'))).json();
+    expect(body.orders[0].status).toBe('COLLECTED');
+    expect(body.orders[0]).not.toHaveProperty('pickupOption');
+  });
   it('returns only customer fields and a simplified status even if database results include sensitive fields', async () => {
     db.order.findMany.mockResolvedValue([
       {
