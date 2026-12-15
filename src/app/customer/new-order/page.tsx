@@ -385,10 +385,10 @@ export default function CustomerNewOrderPage() {
                 />
                 <div className="ml-4">
                   <span className="font-bold text-slate-800 group-hover:text-[#1A0A5E] flex items-center gap-2">
-                    <Package size={16} className="text-[#CC0000]" /> Laundry & Dry Cleaning
+                    <Package size={16} className="text-[#CC0000]" /> Laundry & Garment Care
                   </span>
                   <p className="text-xs text-slate-500 mt-1">
-                    Wash, iron, dry-cleaning with convenient home pickup and door-to-door delivery.
+                    Wash, iron and fold with convenient home pickup and door-to-door delivery.
                   </p>
                 </div>
               </label>
@@ -405,7 +405,7 @@ export default function CustomerNewOrderPage() {
                     <ShieldCheck size={16} className="text-emerald-600" /> Fumigation & Pest Control
                   </span>
                   <p className="text-xs text-slate-500 mt-1">
-                    Certified on-site pest eradication with an official verifiable fumigation
+                    Professional on-site pest treatment, with an official verifiable fumigation
                     certificate.
                   </p>
                 </div>
@@ -939,7 +939,7 @@ export default function CustomerNewOrderPage() {
                     Service Type
                   </p>
                   <p className="font-extrabold text-[#1A0A5E] text-base mt-0.5">
-                    {isFumigation ? 'Fumigation & Pest Control' : 'Laundry & Dry Cleaning'}
+                    {isFumigation ? 'Fumigation & Pest Control' : 'Laundry & Garment Care'}
                   </p>
                 </div>
                 <span className="px-3 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-700">

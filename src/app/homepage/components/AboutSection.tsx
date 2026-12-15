@@ -1,11 +1,13 @@
 import React from 'react';
+import Link from 'next/link';
 import AppImage from '@/components/ui/AppImage';
-import { CheckCircle2, Phone, MessageCircle } from 'lucide-react';
+import { CheckCircle2, Phone, MessageCircle, ArrowRight } from 'lucide-react';
+import { SITE } from '@/lib/site';
 
 const ABOUT_POINTS = [
-  'Fixed price agreed before pickup — no additions after',
-  'Washed, ironed and folded by our own trained staff',
-  'Insured against damage or loss while in our care',
+  'Price agreed before work begins — nothing added at the door',
+  'Verified partner shops and riders behind every order',
+  'Items covered by our insurance policy while in our care',
   'Built and run in Otukpo, for Otukpo',
 ];
 
@@ -33,7 +35,7 @@ export default function AboutSection() {
                   247
                 </div>
                 <div className="mt-1 text-[9px] font-bold uppercase tracking-[0.12em] text-[#1A0A5E]">
-                  Always open
+                  Book online
                 </div>
               </div>
             </div>
@@ -45,23 +47,25 @@ export default function AboutSection() {
               Who we are
             </span>
             <h2 className="text-balance text-[1.75rem] font-extrabold leading-[1.15] tracking-[-0.01em] text-[#1A0A5E] sm:text-4xl lg:text-[2.6rem]">
-              Proudly indigenous. <span className="text-[#CC0000]">Reliably excellent.</span>
+              A local service built around <span className="text-[#CC0000]">your time.</span>
             </h2>
 
             <div className="mt-4 space-y-3 text-[0.95rem] leading-relaxed text-slate-600 sm:text-base">
               <p>
-                247Sparkle washes, irons and cleans for households and offices across Otukpo. You
-                book a pickup, we collect from your door, and we bring everything back clean and
-                folded on the date you chose.
+                247Sparkle is a laundry and cleaning service based in Otukpo. We wash, iron, clean
+                and fumigate for households and businesses across town — you book online, we collect
+                from your door, and we bring everything back clean and on time.
               </p>
               <p>
-                Every order is washed and sorted by our own staff, not passed to a contractor. We
-                handle daily wear, office outfits and delicate fabric the same way: separated,
-                washed to the care label, and checked before it goes back in the bag.
+                Laundry orders are fulfilled by approved partner shops in our network, each verified
+                before it receives a single order: CAC registration checked, owner identity
+                confirmed with a NIN match and a live selfie. Riders who collect and deliver your
+                items are verified the same way.
               </p>
               <p className="font-medium text-[#1A0A5E]">
-                You pay through Paystack and get a receipt for every order. Nothing is charged
-                without a price you have already agreed to.
+                You pay through Paystack, get a receipt for every order, and can follow your order
+                from pickup to delivery. Nothing is charged without a price you have already agreed
+                to.
               </p>
             </div>
 
@@ -76,16 +80,16 @@ export default function AboutSection() {
               ))}
             </ul>
 
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-7 flex flex-wrap gap-3">
               <a
-                href="tel:09039661885"
+                href={SITE.phoneHref}
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1A0A5E] px-6 py-3 text-sm font-bold text-white transition-all hover:bg-[#2D1B8E] active:scale-95"
               >
                 <Phone size={16} />
                 Call us
               </a>
               <a
-                href="https://wa.me/2347052258764"
+                href={SITE.whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-6 py-3 text-sm font-bold text-white transition-all hover:bg-[#1da851] active:scale-95"
@@ -93,6 +97,13 @@ export default function AboutSection() {
                 <MessageCircle size={16} />
                 WhatsApp us
               </a>
+              <Link
+                href="/about"
+                className="inline-flex items-center gap-1.5 px-2 py-3 text-sm font-bold text-[#1A0A5E] underline decoration-[#F5C200] decoration-2 underline-offset-4 transition-colors hover:text-[#CC0000]"
+              >
+                About 247Sparkle
+                <ArrowRight size={15} />
+              </Link>
             </div>
           </div>
         </div>

@@ -3,18 +3,37 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import AppLogo from '@/components/ui/AppLogo';
+import { SITE } from '@/lib/site';
 import { Menu, X, Phone, MessageCircle, ChevronDown, User, Handshake, Bike } from 'lucide-react';
 
-const NAV_LINKS = [
+// Desktop bar: the six destinations a visitor needs on the way to a booking.
+// FAQs, About and Contact live in the footer and the mobile menu, and are
+// linked in-page where they matter (FAQ section, about section, closing CTA).
+const DESKTOP_LINKS = [
+  { label: 'Services', href: '/services' },
+  { label: 'How It Works', href: '/how-it-works' },
+  { label: 'Why Us', href: '/why-choose-us' },
+  { label: 'Business', href: '/business-solutions' },
+  { label: 'Partners', href: '/become-a-partner' },
+  { label: 'About', href: '/about' },
+  { label: 'Contact', href: '/contact' },
+];
+
+// Full mobile menu — includes everything.
+const MOBILE_LINKS = [
   { label: 'Home', href: '/' },
   { label: 'Services', href: '/services' },
   { label: 'How It Works', href: '/how-it-works' },
+  { label: 'Why Choose Us', href: '/why-choose-us' },
+  { label: 'Business Solutions', href: '/business-solutions' },
   { label: 'Become a Partner', href: '/become-a-partner' },
+  { label: 'About Us', href: '/about' },
+  { label: 'FAQs', href: '/faqs' },
   { label: 'Contact', href: '/contact' },
 ];
 
 // Portal logins. Admin is visually separated — it is an internal tool, not a
-// self-service portal, but keeping it here means staff have one obvious way in.
+// self-service portal, but staff need one obvious way in.
 const PORTAL_LINKS = [
   { label: 'Customer', href: '/customer/login', icon: User },
   { label: 'Partner', href: '/partner/login', icon: Handshake },
@@ -63,48 +82,57 @@ export default function PublicNavbar() {
   return (
     <>
       <nav
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-          solidNavbar ? 'bg-white/95 backdrop-blur-md shadow-md' : 'bg-transparent'
+        className={`fixed left-0 right-0 top-0 z-50 transition-all duration-300 ${
+          solidNavbar ? 'bg-white/95 shadow-md backdrop-blur-md' : 'bg-transparent'
         }`}
       >
-        <div className="max-w-screen-2xl mx-auto px-6 lg:px-10">
-          <div className="flex items-center justify-between h-16 lg:h-20">
+        <div className="mx-auto max-w-screen-2xl px-6 lg:px-10">
+          <div className="flex h-16 items-center justify-between lg:h-20">
             {/* Logo */}
-            <Link href="/" className="flex items-center gap-2.5 group">
-              <AppLogo width={196} height={52} showWordmark tone={solidNavbar ? 'light' : 'dark'} />
+            <Link href="/" className="group flex items-center gap-2.5">
+              <AppLogo width={180} height={48} showWordmark tone={solidNavbar ? 'light' : 'dark'} />
             </Link>
 
             {/* Desktop Nav */}
-            <div className="hidden lg:flex items-center gap-1">
-              {NAV_LINKS?.map((link) => (
-                <Link
-                  key={`nav-${link?.label?.toLowerCase()?.replace(/\s+/g, '-')}`}
-                  href={link?.href}
-                  className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-150 hover:bg-white/10 ${
-                    solidNavbar
-                      ? 'text-[#1A0A5E] hover:bg-[#1A0A5E]/5'
-                      : 'text-white hover:bg-white/10'
-                  }`}
-                >
-                  {link?.label}
-                </Link>
-              ))}
+            <div className="hidden items-center gap-0.5 lg:flex">
+              {DESKTOP_LINKS.map((link) => {
+                const active = pathname.startsWith(link.href);
+                return (
+                  <Link
+                    key={`nav-${link.label.toLowerCase().replace(/\s+/g, '-')}`}
+                    href={link.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={`rounded-lg px-2.5 py-2 text-[13.5px] font-semibold transition-all duration-150 xl:px-3 ${
+                      solidNavbar
+                        ? active
+                          ? 'text-[#CC0000]'
+                          : 'text-[#1A0A5E] hover:bg-[#1A0A5E]/5'
+                        : active
+                          ? 'text-[#F5C200]'
+                          : 'text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
             </div>
 
             {/* Desktop CTAs */}
-            <div className="hidden lg:flex items-center gap-3">
+            <div className="hidden items-center gap-3 lg:flex">
               <a
-                href="https://wa.me/2347052258764"
+                href={SITE.whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`flex items-center gap-1.5 text-sm font-semibold transition-colors ${
+                aria-label="Chat on WhatsApp"
+                title="Chat on WhatsApp"
+                className={`flex items-center transition-colors ${
                   solidNavbar
                     ? 'text-gray-600 hover:text-[#25D366]'
                     : 'text-white/80 hover:text-white'
                 }`}
               >
-                <MessageCircle size={16} />
-                WhatsApp
+                <MessageCircle size={18} />
               </a>
 
               {/* Login dropdown */}
@@ -114,7 +142,7 @@ export default function PublicNavbar() {
                   onClick={() => setLoginOpen((open) => !open)}
                   aria-haspopup="menu"
                   aria-expanded={loginOpen}
-                  className={`flex items-center gap-1.5 text-sm font-semibold px-3 py-2 rounded-lg transition-colors ${
+                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13.5px] font-semibold transition-colors ${
                     solidNavbar
                       ? 'text-[#1A0A5E] hover:bg-[#1A0A5E]/5'
                       : 'text-white hover:bg-white/10'
@@ -140,7 +168,7 @@ export default function PublicNavbar() {
                         href={portal.href}
                         role="menuitem"
                         onClick={() => setLoginOpen(false)}
-                        className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-[#F5C200]/15 hover:text-[#1A0A5E] transition-colors"
+                        className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-[#F5C200]/15 hover:text-[#1A0A5E]"
                       >
                         <portal.icon size={16} className="shrink-0 text-[#1A0A5E]" />
                         {portal.label}
@@ -152,7 +180,7 @@ export default function PublicNavbar() {
 
               <Link
                 href="/customer/signup"
-                className="bg-[#F5C200] text-[#1A0A5E] font-bold px-5 py-2.5 rounded-xl text-sm hover:bg-[#E6B000] active:scale-95 transition-all duration-150 shadow-gold"
+                className="rounded-xl bg-[#F5C200] px-4 py-2.5 text-[13.5px] font-bold text-[#1A0A5E] shadow-gold transition-all duration-150 hover:bg-[#E6B000] active:scale-95"
               >
                 Book Now
               </Link>
@@ -161,10 +189,11 @@ export default function PublicNavbar() {
             {/* Mobile Menu Toggle */}
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
-              className={`lg:hidden p-2 rounded-lg transition-colors ${
+              className={`rounded-lg p-2 transition-colors lg:hidden ${
                 solidNavbar ? 'text-[#1A0A5E] hover:bg-gray-100' : 'text-white hover:bg-white/10'
               }`}
               aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={mobileOpen}
             >
               {mobileOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -173,24 +202,24 @@ export default function PublicNavbar() {
 
         {/* Mobile Menu */}
         <div
-          className={`lg:hidden transition-all duration-300 overflow-hidden ${
-            mobileOpen ? 'max-h-[640px] opacity-100' : 'max-h-0 opacity-0'
-          } bg-white border-t border-gray-100 shadow-lg`}
+          className={`overflow-hidden border-t border-gray-100 bg-white shadow-lg transition-all duration-300 lg:hidden ${
+            mobileOpen ? 'max-h-[820px] opacity-100' : 'max-h-0 opacity-0'
+          }`}
         >
-          <div className="px-6 py-4 flex flex-col gap-1">
-            {NAV_LINKS?.map((link) => (
+          <div className="flex flex-col gap-0.5 px-6 py-4">
+            {MOBILE_LINKS.map((link) => (
               <Link
-                key={`mobile-nav-${link?.label?.toLowerCase()?.replace(/\s+/g, '-')}`}
-                href={link?.href}
+                key={`mobile-nav-${link.label.toLowerCase().replace(/\s+/g, '-')}`}
+                href={link.href}
                 onClick={() => setMobileOpen(false)}
-                className="px-4 py-3 rounded-lg text-sm font-semibold text-[#1A0A5E] hover:bg-[#F5C200]/10 transition-colors"
+                className="rounded-lg px-4 py-2.5 text-sm font-semibold text-[#1A0A5E] transition-colors hover:bg-[#F5C200]/10"
               >
-                {link?.label}
+                {link.label}
               </Link>
             ))}
 
             {/* Portal logins */}
-            <div className="pt-3 border-t border-gray-100">
+            <div className="border-t border-gray-100 pt-3">
               <p className="px-4 pb-1 pt-2 text-xs font-bold uppercase tracking-wider text-slate-400">
                 Sign in to your account
               </p>
@@ -199,7 +228,7 @@ export default function PublicNavbar() {
                   key={`mobile-login-${portal.label.toLowerCase()}`}
                   href={portal.href}
                   onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold text-[#1A0A5E] hover:bg-[#F5C200]/10 transition-colors"
+                  className="flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-semibold text-[#1A0A5E] transition-colors hover:bg-[#F5C200]/10"
                 >
                   <portal.icon size={16} className="text-[#1A0A5E]" />
                   {portal.label}
@@ -207,18 +236,17 @@ export default function PublicNavbar() {
               ))}
             </div>
 
-            <div className="pt-3 border-t border-gray-100 flex flex-col gap-2">
+            <div className="flex flex-col gap-2 border-t border-gray-100 pt-3">
               <a
-                href="tel:09039661885"
-                className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-gray-600"
+                href={SITE.phoneHref}
+                className="flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-gray-600"
               >
-                <Phone size={16} />
-                09039661885
+                <Phone size={16} /> {SITE.phoneDisplay}
               </a>
               <Link
                 href="/customer/signup"
                 onClick={() => setMobileOpen(false)}
-                className="bg-[#F5C200] text-[#1A0A5E] font-bold px-5 py-3 rounded-xl text-sm text-center hover:bg-[#E6B000] transition-all"
+                className="rounded-xl bg-[#F5C200] px-5 py-3 text-center text-sm font-bold text-[#1A0A5E] transition-all hover:bg-[#E6B000]"
               >
                 Book Now
               </Link>

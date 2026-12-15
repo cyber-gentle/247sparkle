@@ -1,73 +1,130 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import AppImage from '@/components/ui/AppImage';
 import { ArrowRight, Shirt, Home, Building2, Bug } from 'lucide-react';
+import { lowestUnitPrice } from '@/lib/pricing-filter';
 
-const SERVICES = [
+type PricingRow = {
+  serviceType: string;
+  unitPrice: number;
+};
+
+type ServiceDef = {
+  id: string;
+  icon: React.ComponentType<{ size?: number; className?: string }>;
+  name: string;
+  headline: string;
+  description: string;
+  points: string[];
+  image: string;
+  imageAlt: string;
+  accent: string;
+  /** Which live price list to quote a "from" figure from, if any. */
+  priceSource?: 'LAUNDRY' | 'FUMIGATION';
+  priceUnit?: string;
+  priceFallback: string;
+  cta: { label: string; href: string };
+};
+
+const SERVICES: ServiceDef[] = [
   {
     id: 'service-laundry',
     icon: Shirt,
-    title: 'Laundry',
-    subtitle: 'Wash, Iron & Fold',
+    name: 'Laundry & Garment Care',
+    headline: 'Fresh Clothes. Less Effort.',
     description:
-      'Everyday wear, office outfits, Agbada and lace — separated, washed to the care label, ironed and folded. Billed per item from ₦500.',
+      'Everyday wear, office outfits, Agbada and lace — separated, washed to the care label, ironed and folded. We collect from your door and bring everything back.',
+    points: ['Wash, iron & fold', 'Doorstep pickup & delivery', 'Priced per item'],
     image: '/images/bg-image.jpeg',
     imageAlt: 'Modern laundry room with washing machines and clean clothes',
-    imagePosition: 'center',
     accent: '#F5C200',
-    tags: ['Wash & Fold', 'Iron & Press', 'Free Delivery'],
-    price: 'From ₦500/item',
+    priceSource: 'LAUNDRY',
+    priceUnit: 'per item',
+    priceFallback: 'Per-item pricing',
+    cta: { label: 'Book Laundry', href: '/customer/signup' },
   },
   {
     id: 'service-home-cleaning',
     icon: Home,
-    title: 'Home Cleaning',
-    subtitle: 'Residential Deep Clean',
+    name: 'Residential Cleaning',
+    headline: 'Come Home to a Space That Feels Fresh.',
     description:
-      'Bedrooms, kitchen, bathrooms and living areas, cleaned top to bottom. Fixed price agreed before the visit, equipment included.',
+      'Bedrooms, kitchen, bathrooms and living areas, cleaned top to bottom. One-time or recurring visits, with the price agreed before we arrive.',
+    points: ['Kitchen & bathroom deep clean', 'One-time or recurring', 'Price agreed upfront'],
     image: '/images/home_cleaning__2__.jpeg',
     imageAlt: 'A bathroom being deep cleaned during a residential home cleaning visit',
-    imagePosition: 'center',
     accent: '#1A0A5E',
-    tags: ['Residential', 'Weekly/Monthly', 'Equipment Included'],
-    price: 'Fixed pricing',
+    priceFallback: 'Quoted for your space',
+    cta: { label: 'Request a Home Cleaning Quote', href: '/contact?service=home_cleaning#quote' },
   },
   {
     id: 'service-office-cleaning',
     icon: Building2,
-    title: 'Office Cleaning',
-    subtitle: 'Commercial Spaces',
+    name: 'Office & Commercial Cleaning',
+    headline: 'Your Business Deserves a Cleaner Environment.',
     description:
-      'We clean after hours or before opening, so your team walks into a fresh office. Priced per visit or on a monthly contract.',
+      'We clean before opening or after hours so your team walks into a fresh workplace. One-off visits or scheduled cleaning, quoted for your space.',
+    points: ['Scheduled arrangements', 'Before or after hours', 'Custom business quote'],
     image: '/images/Office_cleaning.jpeg',
     imageAlt: 'Office staff cleaning a modern workspace',
-    imagePosition: 'center',
     accent: '#CC0000',
-    tags: ['Commercial', 'Scheduled', 'Customized Plans'],
-    price: 'Get a quote',
+    priceFallback: 'Quoted per visit or contract',
+    cta: { label: 'Request a Business Quote', href: '/business-solutions#quote' },
   },
   {
     id: 'service-fumigation',
     icon: Bug,
-    title: 'Fumigation',
-    subtitle: 'Pest Control & Certification',
+    name: 'Fumigation & Pest Control',
+    headline: 'Protect Your Space. Take Control of Pests.',
     description:
-      'Licensed treatment for homes and offices, carried out by certified technicians. You get a certificate on completion, verifiable on our site.',
+      'Residential and commercial pest treatment carried out by our licensed team. Every completed fumigation comes with a certificate you can verify online.',
+    points: ['Homes & offices', 'Licensed team', 'Verifiable certificate'],
     image: '/images/fumigation-home.jpg',
     imageAlt: 'Two fumigation technicians in protective coveralls treating a bright living room',
-    imagePosition: 'center',
     accent: '#059669',
-    tags: ['Licensed', 'Safe & Effective', 'Certificate Included'],
-    price: 'From ₦8,000',
+    priceSource: 'FUMIGATION',
+    priceUnit: '',
+    priceFallback: 'Priced by property size',
+    cta: { label: 'Book Fumigation', href: '/customer/signup' },
   },
 ];
 
+function formatNaira(value: number): string {
+  return `₦${value.toLocaleString('en-NG')}`;
+}
+
 /**
- * Four services do not fit four columns at 1440px without each card becoming a
- * narrow strip where the description sets to eight or nine words a line. Two
- * wide cards per row gives the photograph room and lets the copy breathe.
+ * Prices are read live from the admin-managed price list; nothing here is
+ * hardcoded. If the list is unreachable the card shows a wording fallback
+ * instead of a figure that could be stale.
  */
 export default function ServicesSection() {
+  const [pricing, setPricing] = useState<PricingRow[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/pricing')
+      .then((res) => (res.ok ? res.json() : { pricing: [] }))
+      .then((data) => {
+        if (!cancelled) setPricing(data.pricing ?? []);
+      })
+      .catch(() => {
+        // Fallback wording stays in place; no number is invented.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const lowestPrice = useMemo(() => {
+    return {
+      LAUNDRY: lowestUnitPrice(pricing, 'LAUNDRY'),
+      FUMIGATION: lowestUnitPrice(pricing, 'FUMIGATION'),
+    };
+  }, [pricing]);
+
   return (
     <section id="services" className="bg-[#F7F6FB] py-14 sm:py-20 lg:py-28">
       <div className="mx-auto max-w-screen-2xl px-5 sm:px-6 lg:px-10">
@@ -77,11 +134,11 @@ export default function ServicesSection() {
             What we do
           </span>
           <h2 className="text-balance text-[1.75rem] font-extrabold leading-tight tracking-[-0.01em] text-[#1A0A5E] sm:text-4xl lg:text-[2.85rem]">
-            Laundry, cleaning and fumigation — one number to call
+            Four services. One trusted name.
           </h2>
           <p className="mt-3 text-[0.95rem] leading-relaxed text-slate-600 sm:text-base">
-            Four services, one crew, one bill. Every one comes with a price agreed upfront and a
-            receipt when it is done.
+            Laundry, home cleaning, office cleaning and fumigation — each with its price agreed
+            upfront, one account to book them all, and a team accountable for the result.
           </p>
         </div>
 
@@ -89,6 +146,11 @@ export default function ServicesSection() {
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:gap-6">
           {SERVICES.map((service) => {
             const Icon = service.icon;
+            const fromPrice = service.priceSource ? lowestPrice[service.priceSource] : undefined;
+            const priceLabel = fromPrice
+              ? `From ${formatNaira(fromPrice)}${service.priceUnit ? ` ${service.priceUnit}` : ''}`
+              : service.priceFallback;
+
             return (
               <article
                 key={service.id}
@@ -97,10 +159,10 @@ export default function ServicesSection() {
                 <div className="relative h-44 overflow-hidden bg-slate-100 sm:h-56">
                   <AppImage
                     src={service.image}
-                    alt={service.imageAlt || service.title}
+                    alt={service.imageAlt}
                     fill
                     className="object-cover transition-transform duration-700 group-hover:scale-[1.05]"
-                    style={{ objectFit: 'cover', objectPosition: service.imagePosition }}
+                    style={{ objectFit: 'cover', objectPosition: 'center' }}
                     sizes="(max-width: 768px) 100vw, 50vw"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0B0630]/55 via-transparent to-transparent" />
@@ -111,39 +173,39 @@ export default function ServicesSection() {
                   >
                     <Icon size={20} className="text-white" />
                   </div>
-                  <span className="absolute bottom-4 left-4 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-[#1A0A5E] backdrop-blur-sm">
-                    {service.subtitle}
+                  <span className="absolute bottom-4 left-4 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-[#1A0A5E] backdrop-blur-sm">
+                    {service.headline}
                   </span>
                 </div>
 
                 <div className="flex flex-1 flex-col p-5 sm:p-6">
                   <h3 className="text-xl font-extrabold tracking-[-0.01em] text-[#1A0A5E]">
-                    {service.title}
+                    {service.name}
                   </h3>
-                  <p className="mt-2 flex-1 text-[0.92rem] leading-relaxed text-slate-600">
+                  <p className="mt-2 text-[0.92rem] leading-relaxed text-slate-600">
                     {service.description}
                   </p>
 
-                  <div className="mt-4 flex flex-wrap gap-1.5">
-                    {service.tags.map((tag) => (
-                      <span
-                        key={`${service.id}-tag-${tag}`}
+                  <ul className="mt-4 flex flex-wrap gap-1.5">
+                    {service.points.map((point) => (
+                      <li
+                        key={`${service.id}-point-${point}`}
                         className="rounded-full bg-slate-100 px-2.5 py-1 text-[10.5px] font-bold text-slate-600"
                       >
-                        {tag}
-                      </span>
+                        {point}
+                      </li>
                     ))}
-                  </div>
+                  </ul>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
                     <span className="text-[15px] font-extrabold" style={{ color: service.accent }}>
-                      {service.price}
+                      {priceLabel}
                     </span>
                     <Link
-                      href="/customer/signup"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A0A5E] px-4 py-2.5 text-[13px] font-bold text-white transition-all group-hover:gap-2.5 hover:bg-[#2D1B8E]"
+                      href={service.cta.href}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1A0A5E] px-4 py-2.5 text-[13px] font-bold text-white transition-all hover:bg-[#2D1B8E]"
                     >
-                      Book now
+                      {service.cta.label}
                       <ArrowRight size={14} />
                     </Link>
                   </div>
@@ -152,6 +214,18 @@ export default function ServicesSection() {
             );
           })}
         </div>
+
+        <p className="mt-6 text-center text-sm text-slate-500">
+          Laundry and fumigation prices are per item or property size and are always shown before
+          you pay.{' '}
+          <Link
+            href="/services#pricing"
+            className="font-semibold text-[#1A0A5E] underline underline-offset-2 hover:text-[#CC0000]"
+          >
+            See the full live price list
+          </Link>
+          .
+        </p>
       </div>
     </section>
   );

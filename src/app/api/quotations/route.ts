@@ -9,7 +9,14 @@ import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 // Values are stored lowercase to match the public contact form options and
 // the admin quotations UI (which capitalizes them for display). The Quotation
 // model columns are free-form strings, so casing is unconstrained at the DB layer.
-const ALLOWED_TYPES = ['office_cleaning', 'office_fumigation', 'commercial_fumigation'] as const;
+// home_cleaning joined the list when residential cleaning CTAs started routing
+// to the quote form — the service is priced per space, so it arrives here too.
+const ALLOWED_TYPES = [
+  'home_cleaning',
+  'office_cleaning',
+  'office_fumigation',
+  'commercial_fumigation',
+] as const;
 
 // Mirrors the public contact-message schema's bounds — same form family,
 // same guarantees. Rejects wrong types and oversized payloads instead of

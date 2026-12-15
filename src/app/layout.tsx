@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Metadata, Viewport } from 'next';
 import { Toaster } from 'sonner';
+import { siteUrl } from '@/lib/site';
 import '../styles/tailwind.css';
 
 export const viewport: Viewport = {
@@ -9,9 +10,22 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: '247Sparkle — Otukpo Laundry & Cleaning Delivered',
+  metadataBase: new URL(siteUrl()),
+  title: {
+    default: '247Sparkle | Laundry, Home & Office Cleaning in Otukpo',
+    template: '%s | 247Sparkle',
+  },
   description:
-    '247Sparkle delivers reliable on-demand laundry, home cleaning, and fumigation services across Otukpo — with pickup, secure payment, and doorstep delivery, 24/7.',
+    'Enjoy convenient laundry, home cleaning, office cleaning and fumigation services in Otukpo, Benue State. Book with 247Sparkle today.',
+  applicationName: '247Sparkle',
+  openGraph: {
+    type: 'website',
+    siteName: '247Sparkle',
+    locale: 'en_NG',
+    title: '247Sparkle | Laundry, Home & Office Cleaning in Otukpo',
+    description:
+      'Enjoy convenient laundry, home cleaning, office cleaning and fumigation services in Otukpo, Benue State. Book with 247Sparkle today.',
+  },
   icons: {
     icon: [
       { url: '/favicon.ico', type: 'image/x-icon' },
@@ -28,17 +42,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en-NG">
       <body>
         {/*
-          One toaster for the whole app. Nine pages used to mount their own
-          on top of this one; sonner's toast store is global, so a single
-          message rendered in every mounted position at once (a "Signed out"
-          toast was visible in three places during one redirect).
-
-          Widths are pinned because sonner's default is a fixed 356px box:
-          fine on desktop, wider than a 320px phone can show. The top offset
-          clears the fixed navbar on public pages.
+          One toaster for the whole app. Page-level toasts render in every
+          mounted position at once because sonner's store is global.
         */}
         <Toaster position="top-center" richColors />
         {children}
