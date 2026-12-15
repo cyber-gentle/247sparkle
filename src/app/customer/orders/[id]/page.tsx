@@ -19,6 +19,7 @@ import { formatOrderNumber } from '@/lib/order-utils';
 import CustomerOrderProgress from '../CustomerOrderProgress';
 import RiderContact from '../RiderContact';
 import DropoffShop from '../DropoffShop';
+import type { DropoffStage } from '@/lib/customer-order-status';
 
 interface OrderDetails {
   id: string;
@@ -45,6 +46,7 @@ interface OrderDetails {
   }>;
   rider?: { fullName: string; phone: string | null } | null;
   isDropoff?: boolean;
+  dropoffStage?: DropoffStage | null;
   dropoffShop?: {
     businessName: string;
     address: string;
@@ -390,13 +392,18 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
               status={order.status}
               serviceType={order.serviceType}
               progressStage={order.progressStage}
+              dropoffStage={order.isDropoff ? order.dropoffStage : null}
             />
           </div>
         </div>
 
         <RiderContact rider={order.rider} />
         {order.isDropoff && (
-          <DropoffShop shop={order.dropoffShop ?? null} paid={order.paymentStatus === 'PAID'} />
+          <DropoffShop
+            shop={order.dropoffShop ?? null}
+            paid={order.paymentStatus === 'PAID'}
+            stage={order.dropoffStage}
+          />
         )}
 
         {/* Order Items */}
