@@ -8,7 +8,7 @@ import React from 'react';
  */
 export const SPARKLE_LOCATION_LAT = 7.208123063691493;
 export const SPARKLE_LOCATION_LNG = 8.155817636334003;
-export const SPARKLE_LOCATION_EMBED_URL = `https://maps.google.com/maps?q=${SPARKLE_LOCATION_LAT},${SPARKLE_LOCATION_LNG}&z=16&output=embed`;
+export const SPARKLE_LOCATION_EMBED_URL = `https://www.google.com/maps?q=${SPARKLE_LOCATION_LAT},${SPARKLE_LOCATION_LNG}&z=16&output=embed`;
 export const SPARKLE_LOCATION_DIRECTIONS_URL = `https://www.google.com/maps/search/?api=1&query=${SPARKLE_LOCATION_LAT},${SPARKLE_LOCATION_LNG}`;
 
 interface LocationMapProps {
