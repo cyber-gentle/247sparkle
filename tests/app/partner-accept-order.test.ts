@@ -21,7 +21,9 @@ vi.mock('@/lib/api-rate-limit', () => ({
   rateLimitRequest: vi.fn().mockResolvedValue(null),
 }));
 vi.mock('@/lib/order-notifications', () => notifications);
+const alerts = vi.hoisted(() => ({ raiseAdminAttention: vi.fn() }));
 vi.mock('@/lib/partner-routing', () => routing);
+vi.mock('@/lib/admin-alerts', () => alerts);
 vi.mock('@/lib/partner-order-notifications', () => partnerNotices);
 
 import { PUT } from '@/app/api/partner/orders/[id]/accept/route';
@@ -99,6 +101,8 @@ describe('PUT /api/partner/orders/[id]/accept', () => {
       partnerId: 'partner-2',
       previousPartnerId: null,
     });
+    // handed on to another shop, so no admin attention is needed
+    expect(alerts.raiseAdminAttention).not.toHaveBeenCalled();
   });
 
   it('rejects a decline that gives no reason', async () => {
@@ -138,6 +142,8 @@ describe('PUT /api/partner/orders/[id]/accept', () => {
     expect(routing.offerOrderToPartner).not.toHaveBeenCalled();
     // only the release write happened
     expect(db.order.updateMany).toHaveBeenCalledTimes(1);
+    // nobody is left, so an admin is told to route it
+    expect(alerts.raiseAdminAttention).toHaveBeenCalledWith('order-1', 'NO_PARTNER_AVAILABLE');
   });
 
   it('cannot decline after accepting', async () => {

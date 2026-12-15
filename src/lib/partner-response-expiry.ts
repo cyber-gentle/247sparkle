@@ -2,6 +2,7 @@ import prisma from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { findNextPartner, offerOrderToPartner, PARTNER_OPEN_STATUSES } from '@/lib/partner-routing';
 import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
+import { raiseAdminAttention } from '@/lib/admin-alerts';
 
 /**
  * Re-route orders whose response window lapsed.
@@ -137,6 +138,7 @@ export async function expirePartnerResponses(now: Date = new Date()): Promise<Ex
         }),
       },
     });
+    void raiseAdminAttention(order.id, 'NO_PARTNER_AVAILABLE');
   }
 
   if (result.examined > 0) {

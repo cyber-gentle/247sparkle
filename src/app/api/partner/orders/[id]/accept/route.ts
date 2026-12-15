@@ -4,6 +4,7 @@ import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { notifyOrderStatusChange } from '@/lib/order-notifications';
+import { raiseAdminAttention } from '@/lib/admin-alerts';
 import { findNextPartner, offerOrderToPartner } from '@/lib/partner-routing';
 import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
 
@@ -113,18 +114,23 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     // shop it has already been through so it cannot bounce back and forth.
     const excluded = [...new Set([...order.declinedPartnerIds, partner.id])];
     const next = await findNextPartner({ excludeIds: excluded });
+    let reoffered = false;
     if (next) {
-      const offered = await offerOrderToPartner({
+      reoffered = await offerOrderToPartner({
         orderId: id,
         partnerId: next.id,
         previousPartnerId: null,
       });
-      if (offered) {
+      if (reoffered) {
         if (order.status === 'PICKED_UP') {
           await notifyOrderStatusChange(id, 'PICKED_UP');
         }
         void sendPartnerNewOrderNotice(id).catch(() => undefined);
       }
+    }
+    // Every shop has now declined or is unavailable: an admin has to route it.
+    if (!reoffered) {
+      void raiseAdminAttention(id, 'NO_PARTNER_AVAILABLE');
     }
 
     await prisma.auditLog.create({

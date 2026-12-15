@@ -13,6 +13,7 @@ import { RIDER_COMMISSION_KOBO } from '@/lib/commission-rates';
 import { logger } from '@/lib/logger';
 import { findNextPartner, offerOrderToPartner } from '@/lib/partner-routing';
 import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
+import { raiseAdminAttention } from '@/lib/admin-alerts';
 
 type DatabaseTransaction = Prisma.TransactionClient;
 
@@ -130,10 +131,17 @@ export async function assignRiderToPaidOrder({
   orderId,
   riderId,
   actorUserId,
+  onlyIfUnassigned = false,
 }: {
   orderId: string;
   riderId: string;
-  actorUserId: string;
+  /** null when the system assigns (no person is acting). */
+  actorUserId: string | null;
+  /**
+   * Automatic assignment must never replace a rider a person chose. When set,
+   * a return delivery is claimed only while it still has no rider.
+   */
+  onlyIfUnassigned?: boolean;
 }) {
   return prisma.$transaction(async (tx: DatabaseTransaction) => {
     const currentOrder = await tx.order.findUnique({
@@ -165,6 +173,7 @@ export async function assignRiderToPaidOrder({
           id: orderId,
           paymentStatus: 'PAID',
           status: 'OUT_FOR_DELIVERY',
+          ...(onlyIfUnassigned ? { riderId: null } : {}),
         },
         data: { riderId },
       });
@@ -237,6 +246,7 @@ export async function transitionPaidOrder({
   // able to abort a status change, and must never announce a routing that
   // rolled back.
   let notifyPartnerOfRouting: string | null = null;
+  let noPartnerAtPickup = false;
 
   const transitioned = await prisma.$transaction(async (tx: DatabaseTransaction) => {
     // The rider requirement applies to laundry fulfilment only: on-site
@@ -321,6 +331,9 @@ export async function transitionPaidOrder({
           notifyPartnerOfRouting = partner.id;
         }
       }
+      // Nobody to offer it to: the order would otherwise sit with the rider and
+      // no shop, unseen. Told to the admins once the pickup has committed.
+      if (!notifyPartnerOfRouting) noPartnerAtPickup = true;
     }
 
     // COMPLETED is terminal in the state machine, so the guarded updateMany
@@ -408,6 +421,10 @@ export async function transitionPaidOrder({
 
     return tx.order.findUnique({ where: { id: orderId } });
   });
+
+  if (transitioned && noPartnerAtPickup) {
+    void raiseAdminAttention(orderId, 'NO_PARTNER_AVAILABLE');
+  }
 
   if (notifyPartnerOfRouting) {
     // Best effort. A failed email must not fail the pickup that triggered it.

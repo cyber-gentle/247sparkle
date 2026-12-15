@@ -7,7 +7,10 @@ const database = vi.hoisted(() => ({
   },
 }));
 
+const alerts = vi.hoisted(() => ({ raiseAdminAttention: vi.fn() }));
+
 vi.mock('@/lib/db', () => ({ default: database }));
+vi.mock('@/lib/admin-alerts', () => alerts);
 
 import {
   assignRiderToPaidOrder,
@@ -203,6 +206,38 @@ describe('Partner auto-routing on pickup', () => {
       partner: { findMany: ReturnType<typeof vi.fn> };
     };
   }
+
+  it('tells the admins when a picked-up order has no shop to go to', async () => {
+    const tx = createPickupTransaction({ availablePartners: [] });
+    database.$transaction.mockImplementation(
+      async (callback: (transaction: typeof tx) => unknown) => callback(tx)
+    );
+
+    await transitionPaidOrder({
+      orderId: 'order-1',
+      currentStatus: 'RIDER_ASSIGNED',
+      nextStatus: 'PICKED_UP',
+      actorUserId: 'user-rider',
+    });
+
+    expect(alerts.raiseAdminAttention).toHaveBeenCalledWith('order-1', 'NO_PARTNER_AVAILABLE');
+  });
+
+  it('does not alert the admins when the order was routed to a shop', async () => {
+    const tx = createPickupTransaction();
+    database.$transaction.mockImplementation(
+      async (callback: (transaction: typeof tx) => unknown) => callback(tx)
+    );
+
+    await transitionPaidOrder({
+      orderId: 'order-1',
+      currentStatus: 'RIDER_ASSIGNED',
+      nextStatus: 'PICKED_UP',
+      actorUserId: 'user-rider',
+    });
+
+    expect(alerts.raiseAdminAttention).not.toHaveBeenCalled();
+  });
 
   it('routes a picked-up order to the partner with fewest active orders', async () => {
     const tx = createPickupTransaction();
