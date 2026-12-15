@@ -48,6 +48,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
+    // The shop finishing the work is the shop taking the order. An order can
+    // reach cleaning before the shop tapped Accept (the rider hands the items
+    // over first); stamping acceptance here keeps the 3-hour response sweep
+    // from taking the order off the shop that has just cleaned it.
+    await prisma.order.updateMany({
+      where: { id, partnerId: partner.id, partnerAcceptedAt: null, partnerRejectedAt: null },
+      data: { partnerAcceptedAt: new Date(), partnerResponseDueAt: null },
+    });
+
     const updatedOrder = await transitionPaidOrder({
       orderId: id,
       currentStatus: 'IN_CLEANING',
