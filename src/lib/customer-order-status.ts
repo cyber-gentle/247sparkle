@@ -33,6 +33,42 @@ export const CUSTOMER_ORDER_STATUS_LABELS: Record<CustomerOrderStatus, string> =
   UNKNOWN: 'Status unavailable',
 };
 
+/**
+ * Where a drop-off order is, in words the customer acts on. Drop-off has a
+ * step a rider order does not: the items are ready and the customer has to
+ * go and get them, so "In progress" would leave them waiting for an email.
+ *
+ * Deliberately not the internal status: a customer is told what to do next,
+ * not how the platform routed the order.
+ */
+export type DropoffStage = 'AWAITING_DROPOFF' | 'RECEIVED' | 'READY_TO_COLLECT' | 'COLLECTED';
+
+export const DROPOFF_STAGES: readonly DropoffStage[] = [
+  'AWAITING_DROPOFF',
+  'RECEIVED',
+  'READY_TO_COLLECT',
+  'COLLECTED',
+];
+
+export function getDropoffStage(status: string): DropoffStage | null {
+  switch (status.toUpperCase()) {
+    // Paid or still waiting to pay: the customer's next move is to bring the
+    // items, so it sits on the first step either way.
+    case 'PENDING':
+    case 'PAID_UNASSIGNED':
+      return 'AWAITING_DROPOFF';
+    case 'IN_CLEANING':
+      return 'RECEIVED';
+    case 'OUT_FOR_DELIVERY':
+      return 'READY_TO_COLLECT';
+    case 'COMPLETED':
+      return 'COLLECTED';
+    // Cancelled, or a status a drop-off order does not pass through.
+    default:
+      return null;
+  }
+}
+
 /** Safe progress stage for the customer-facing illustration. */
 export function getCustomerProgressStage(status: string): 'ORDER_PLACED' | 'IN_PROGRESS' | null {
   const normalized = status.toUpperCase();

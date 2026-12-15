@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { requireSession } from '@/lib/api-auth';
 import { RIDER_TASK_FEE_NAIRA } from '@/lib/commission-rates';
-import { getCustomerOrderStatus, getCustomerProgressStage } from '@/lib/customer-order-status';
+import {
+  getCustomerOrderStatus,
+  getCustomerProgressStage,
+  getDropoffStage,
+} from '@/lib/customer-order-status';
 import { isDropoffOrder } from '@/lib/dropoff';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -114,6 +118,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             // to know where. The shop is shown only once it has accepted; until
             // then it can still decline and the address would change.
             isDropoff: isDropoffOrder(order),
+            dropoffStage: isDropoffOrder(order) ? getDropoffStage(order.status) : null,
             dropoffShop:
               isDropoffOrder(order) && order.partner && order.partnerAcceptedAt
                 ? {

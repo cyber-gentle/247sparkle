@@ -189,4 +189,80 @@ describe('GET /api/orders/[id] (order detail payload)', () => {
       isWhiteGroup: undefined,
     });
   });
+
+  describe('drop-off orders', () => {
+    const shop = {
+      id: 'partner-1',
+      businessName: 'Sparkle Wash',
+      address: '12 Allen Avenue, Ikeja',
+      openingTime: '08:00',
+      closingTime: '18:00',
+      user: { phone: '08012345678' },
+    };
+    const dropoff = (overrides: Record<string, unknown> = {}) =>
+      orderRecord({
+        pickupOption: 'PARTNER_DROPOFF',
+        rider: null,
+        partner: shop,
+        partnerAcceptedAt: new Date('2026-12-14T10:00:00Z'),
+        ...overrides,
+      });
+    const fetchOrder = async () => {
+      const response = await getOrderDetails(customerRequest(), routeParams());
+      return (await response.json()).order;
+    };
+
+    it.each([
+      ['PAID_UNASSIGNED', 'AWAITING_DROPOFF'],
+      ['IN_CLEANING', 'RECEIVED'],
+      ['OUT_FOR_DELIVERY', 'READY_TO_COLLECT'],
+      ['COMPLETED', 'COLLECTED'],
+    ])('tells the customer %s as %s, never the internal status', async (status, stage) => {
+      db.order.findUnique.mockResolvedValue(dropoff({ status }));
+
+      const order = await fetchOrder();
+
+      expect(order.isDropoff).toBe(true);
+      expect(order.dropoffStage).toBe(stage);
+      expect(JSON.stringify(order)).not.toContain(status);
+    });
+
+    it('shows the shop once it has accepted', async () => {
+      db.order.findUnique.mockResolvedValue(dropoff({ status: 'PAID_UNASSIGNED' }));
+
+      expect((await fetchOrder()).dropoffShop).toEqual({
+        businessName: 'Sparkle Wash',
+        address: '12 Allen Avenue, Ikeja',
+        phone: '08012345678',
+        openingTime: '08:00',
+        closingTime: '18:00',
+      });
+    });
+
+    it('keeps the shop back while it can still decline', async () => {
+      db.order.findUnique.mockResolvedValue(
+        dropoff({ status: 'PAID_UNASSIGNED', partnerAcceptedAt: null })
+      );
+
+      const order = await fetchOrder();
+
+      expect(order.dropoffShop).toBeNull();
+      expect(JSON.stringify(order)).not.toContain('Sparkle Wash');
+    });
+
+    it('gives a cancelled drop-off no collection step', async () => {
+      db.order.findUnique.mockResolvedValue(dropoff({ status: 'CANCELLED' }));
+
+      expect((await fetchOrder()).dropoffStage).toBeNull();
+    });
+
+    it('has no drop-off stage for a home-pickup order', async () => {
+      db.order.findUnique.mockResolvedValue(orderRecord());
+
+      const order = await fetchOrder();
+
+      expect(order.isDropoff).toBe(false);
+      expect(order.dropoffStage).toBeNull();
+    });
+  });
 });
