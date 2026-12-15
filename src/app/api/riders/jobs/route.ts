@@ -182,6 +182,10 @@ export async function GET(request: NextRequest) {
         },
         assignedJobs: assignedOrders.map((order) => ({
           ...toJobDTO(order),
+          // Offered to this rider but not yet accepted: the order will not
+          // move until they answer, and the job is passed on if they do not.
+          awaitingAcceptance: !order.riderAcceptedAt,
+          responseDueAt: order.riderAcceptedAt ? null : order.riderResponseDueAt,
           customer: {
             name: order.customer?.user.fullName || 'Unknown',
             phone: order.customer?.user.phone || '',

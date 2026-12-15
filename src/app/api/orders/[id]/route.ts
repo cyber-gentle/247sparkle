@@ -162,6 +162,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       // Total amount is confidential: never exposed to riders.
       totalAmount: isRider ? undefined : order.totalAmount,
       taskFee,
+      // A rider offered the job sees it as waiting for their answer.
+      riderAcceptedAt: isRider ? order.riderAcceptedAt : undefined,
+      riderResponseDueAt: isRider ? order.riderResponseDueAt : undefined,
       createdAt: order.createdAt,
       pickupOption: order.pickupOption,
       pickupAddress: order.pickupAddress,

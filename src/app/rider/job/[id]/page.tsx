@@ -21,6 +21,9 @@ interface Order {
   serviceType: string;
   status: string;
   taskFee?: number;
+  // null = offered to this rider and waiting for their answer.
+  riderAcceptedAt?: string | null;
+  riderResponseDueAt?: string | null;
   pickupAddress: string;
   deliveryAddress: string;
   scheduledDate: string;
@@ -144,6 +147,43 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
 
     return () => clearInterval(interval);
   }, [order?.status, order?.partner, fetchOrder]);
+
+  // The job was offered to this rider (by an admin, or automatically for the
+  // return trip). Until they accept, the order cannot move and they cannot
+  // act on it.
+  const awaitingMyAnswer =
+    order?.riderAcceptedAt === null &&
+    (order.status === 'RIDER_ASSIGNED' || order.status === 'OUT_FOR_DELIVERY');
+  const [answering, setAnswering] = useState<'ACCEPT' | 'DECLINE' | null>(null);
+
+  const respondToOffer = async (action: 'ACCEPT' | 'DECLINE') => {
+    if (!params?.id) return;
+    setAnswering(action);
+    try {
+      const response = await fetch(`/api/riders/jobs/${params.id}/respond`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        toast.error(result.error || 'Could not send your answer');
+        fetchOrder(true);
+        return;
+      }
+      if (action === 'DECLINE') {
+        toast.success('Job declined. It will be offered to another rider.');
+        window.location.href = '/rider/dashboard';
+        return;
+      }
+      toast.success('Job accepted');
+      await fetchOrder(true);
+    } catch {
+      toast.error('Could not send your answer');
+    } finally {
+      setAnswering(null);
+    }
+  };
 
   const handleStatusUpdate = async (newStatus: string) => {
     if (!params?.id) return;
@@ -404,8 +444,43 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
               </span>
             </div>
 
+            {awaitingMyAnswer && (
+              <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
+                <div>
+                  <p className="font-semibold text-amber-900">
+                    This job is waiting for your answer
+                  </p>
+                  <p className="mt-1 text-sm text-amber-800">
+                    {order.status === 'OUT_FOR_DELIVERY'
+                      ? 'Accept to take the cleaned order back to the customer.'
+                      : 'Accept to collect the items from the customer.'}{' '}
+                    Nothing can happen on this order until you accept.
+                    {order.riderResponseDueAt
+                      ? ` Please answer by ${new Date(order.riderResponseDueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, or it will be offered to another rider.`
+                      : ''}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <button
+                    onClick={() => respondToOffer('ACCEPT')}
+                    disabled={answering !== null}
+                    className="flex-1 rounded-xl bg-green-600 py-3 font-semibold text-white transition-colors hover:bg-green-700 disabled:bg-gray-400"
+                  >
+                    {answering === 'ACCEPT' ? 'Accepting…' : 'Accept job'}
+                  </button>
+                  <button
+                    onClick={() => respondToOffer('DECLINE')}
+                    disabled={answering !== null}
+                    className="flex-1 rounded-xl border border-amber-400 bg-white py-3 font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:opacity-60"
+                  >
+                    {answering === 'DECLINE' ? 'Declining…' : 'Decline'}
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* PHASE 1: RIDER ASSIGNED (Customer Pickup) */}
-            {order.status === 'RIDER_ASSIGNED' && (
+            {order.status === 'RIDER_ASSIGNED' && !awaitingMyAnswer && (
               <div className="space-y-3">
                 <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-sm text-blue-900">
                   <p className="font-semibold flex items-center gap-1.5">
@@ -567,7 +642,7 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
             )}
 
             {/* PHASE 4: OUT FOR DELIVERY (Customer Drop-off Leg) */}
-            {order.status === 'OUT_FOR_DELIVERY' && (
+            {order.status === 'OUT_FOR_DELIVERY' && !awaitingMyAnswer && (
               <div className="space-y-4">
                 <div className="p-4 bg-cyan-50 border border-cyan-200 rounded-xl space-y-3">
                   <div className="flex items-center gap-2 text-cyan-900 font-semibold">

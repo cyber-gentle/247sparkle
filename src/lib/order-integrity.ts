@@ -6,6 +6,7 @@ import {
   assertOrderTransition,
   LAUNDRY_FULFILMENT_STATUSES,
   ON_SITE_STATUSES,
+  RIDER_RESPONSE_WINDOW_MS,
   type OrderStatus,
 } from '@/lib/order-state';
 import { partnerPayoutFromOrder } from '@/lib/commission-rates';
@@ -127,11 +128,24 @@ export async function confirmOrderPayment(
   }
 }
 
+/**
+ * Give a rider a leg of a paid order.
+ *
+ * Two ways in, and the difference matters:
+ *  - `accepted: true` is a rider claiming a job from the open list. Claiming is
+ *    accepting, so they are committed at once.
+ *  - otherwise this is an OFFER (an admin picked them, or the system did). The
+ *    rider is on the order but has not agreed to it: the order cannot move, no
+ *    commission exists and they are not marked busy until they accept. They
+ *    have RIDER_RESPONSE_WINDOW_MS to answer before it moves to someone else.
+ */
 export async function assignRiderToPaidOrder({
   orderId,
   riderId,
   actorUserId,
   onlyIfUnassigned = false,
+  accepted = false,
+  now = new Date(),
 }: {
   orderId: string;
   riderId: string;
@@ -142,6 +156,9 @@ export async function assignRiderToPaidOrder({
    * a return delivery is claimed only while it still has no rider.
    */
   onlyIfUnassigned?: boolean;
+  /** The rider is taking the job themselves, so no acceptance is awaited. */
+  accepted?: boolean;
+  now?: Date;
 }) {
   return prisma.$transaction(async (tx: DatabaseTransaction) => {
     const currentOrder = await tx.order.findUnique({
@@ -153,6 +170,13 @@ export async function assignRiderToPaidOrder({
       return null;
     }
 
+    const answer = accepted
+      ? { riderAcceptedAt: now, riderResponseDueAt: null }
+      : {
+          riderAcceptedAt: null,
+          riderResponseDueAt: new Date(now.getTime() + RIDER_RESPONSE_WINDOW_MS),
+        };
+
     if (currentOrder.status === 'PAID_UNASSIGNED') {
       const assignment = await tx.order.updateMany({
         where: {
@@ -161,7 +185,7 @@ export async function assignRiderToPaidOrder({
           paymentStatus: 'PAID',
           status: 'PAID_UNASSIGNED',
         },
-        data: { riderId, status: 'RIDER_ASSIGNED' },
+        data: { riderId, status: 'RIDER_ASSIGNED', ...answer },
       });
 
       if (assignment.count !== 1) {
@@ -175,11 +199,20 @@ export async function assignRiderToPaidOrder({
           status: 'OUT_FOR_DELIVERY',
           ...(onlyIfUnassigned ? { riderId: null } : {}),
         },
-        data: { riderId },
+        data: { riderId, ...answer },
       });
 
       if (assignment.count !== 1) {
         return null;
+      }
+
+      // An admin replacing a rider who had already accepted: that rider never
+      // ran the leg, so they are owed nothing for it. (A rider who ran the
+      // pickup was credited when the items reached the shop and is unaffected.)
+      if (currentOrder.riderId && currentOrder.riderId !== riderId) {
+        await tx.commission.deleteMany({
+          where: { orderId, riderId: currentOrder.riderId, walletCreditedAt: null },
+        });
       }
     } else {
       return null;
@@ -197,35 +230,126 @@ export async function assignRiderToPaidOrder({
       throw new Error('Assigned order could not be loaded');
     }
 
-    const commissionKobo = RIDER_COMMISSION_KOBO;
-    await tx.commission.upsert({
-      where: { orderId_riderId: { orderId, riderId } },
-      create: {
-        riderId,
+    if (accepted) {
+      await recordRiderAcceptance(tx, { orderId, riderId, actorUserId });
+    } else {
+      await tx.auditLog.create({
+        data: {
+          action: 'RIDER_OFFERED_JOB',
+          entityType: 'ORDER',
+          entityId: orderId,
+          userId: actorUserId,
+          changes: JSON.stringify({ riderId, dueAt: answer.riderResponseDueAt }),
+        },
+      });
+    }
+
+    return assignedOrder;
+  });
+}
+
+/**
+ * The commitments that start when a rider agrees to a leg: their commission
+ * row exists, they are marked busy, and it is on record. Shared by a rider
+ * claiming a job and a rider accepting an offer so the two cannot drift.
+ */
+export async function recordRiderAcceptance(
+  tx: DatabaseTransaction,
+  {
+    orderId,
+    riderId,
+    actorUserId,
+  }: { orderId: string; riderId: string; actorUserId: string | null }
+) {
+  const commissionKobo = RIDER_COMMISSION_KOBO;
+  await tx.commission.upsert({
+    where: { orderId_riderId: { orderId, riderId } },
+    create: {
+      riderId,
+      orderId,
+      amountKobo: commissionKobo,
+      amount: koboToNaira(commissionKobo),
+      status: 'PENDING',
+    },
+    update: {},
+  });
+
+  await tx.rider.update({
+    where: { id: riderId },
+    data: { availabilityStatus: 'WORKING' },
+  });
+
+  await tx.auditLog.create({
+    data: {
+      action: 'RIDER_ASSIGNED',
+      entityType: 'ORDER',
+      entityId: orderId,
+      userId: actorUserId,
+      changes: JSON.stringify({ riderId, commissionKobo }),
+    },
+  });
+}
+
+/**
+ * Add a rider's commission for this order to their wallet, once.
+ *
+ * Each rider is paid for the leg they ran: the pickup rider when the items
+ * reach the shop, the delivery rider when the order is completed. The credit
+ * marker makes it safe to call from either leg, and means a rider who ran both
+ * legs is still paid once for the order (as before), not twice.
+ */
+async function creditRiderOnce(
+  tx: DatabaseTransaction,
+  {
+    orderId,
+    riderId,
+    actorUserId,
+  }: { orderId: string; riderId: string; actorUserId: string | null }
+) {
+  // Prefer the amount recorded at acceptance; fall back to the flat fee for an
+  // order assigned outside the normal path.
+  const existing = await tx.commission.findUnique({
+    where: { orderId_riderId: { orderId, riderId } },
+    select: { amountKobo: true, walletCreditedAt: true },
+  });
+  const commissionKobo = existing?.amountKobo ?? RIDER_COMMISSION_KOBO;
+
+  if (!existing) {
+    await tx.commission.create({
+      data: {
         orderId,
+        riderId,
         amountKobo: commissionKobo,
         amount: koboToNaira(commissionKobo),
         status: 'PENDING',
-      },
-      update: {},
-    });
-
-    await tx.rider.update({
-      where: { id: riderId },
-      data: { availabilityStatus: 'WORKING' },
-    });
-
-    await tx.auditLog.create({
-      data: {
-        action: 'RIDER_ASSIGNED',
-        entityType: 'ORDER',
-        entityId: orderId,
-        userId: actorUserId,
-        changes: JSON.stringify({ riderId, commissionKobo }),
+        walletCreditedAt: new Date(),
       },
     });
+  } else {
+    // Compare-and-set: of two racing callers only one sees count 1.
+    const claimed = await tx.commission.updateMany({
+      where: { orderId, riderId, walletCreditedAt: null },
+      data: { walletCreditedAt: new Date() },
+    });
+    if (claimed.count !== 1) return;
+  }
 
-    return assignedOrder;
+  await tx.rider.update({
+    where: { id: riderId },
+    data: {
+      walletBalanceKobo: { increment: commissionKobo },
+      walletBalance: { increment: koboToNaira(commissionKobo) },
+    },
+  });
+
+  await tx.auditLog.create({
+    data: {
+      action: 'RIDER_WALLET_CREDITED',
+      entityType: 'RIDER',
+      entityId: riderId,
+      userId: actorUserId,
+      changes: JSON.stringify({ orderId, commissionKobo }),
+    },
   });
 }
 
@@ -256,7 +380,7 @@ export async function transitionPaidOrder({
     // regardless of what the caller validated.
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { serviceType: true },
+      select: { serviceType: true, riderId: true },
     });
     const isLaundry = order?.serviceType === 'LAUNDRY';
 
@@ -276,18 +400,36 @@ export async function transitionPaidOrder({
         id: orderId,
         status: currentStatus,
         paymentStatus: 'PAID',
-        ...(requiresRider ? { riderId: { not: null } } : {}),
+        // A rider who was merely offered the leg has not agreed to it, and an
+        // order must not move on their say-so or an admin's until they have.
+        ...(requiresRider ? { riderId: { not: null }, riderAcceptedAt: { not: null } } : {}),
       },
       data: {
         status: nextStatus,
-        // Clear riderId when entering IN_CLEANING so the order is unassigned while
-        // in cleaning, and available for admin to assign any rider for return delivery.
-        ...(nextStatus === 'IN_CLEANING' ? { riderId: null } : {}),
+        // Entering IN_CLEANING ends the pickup leg. The order is unassigned
+        // while it is cleaned, and the return trip is offered afresh: whoever
+        // takes it has to accept it, and riders who declined the pickup get a
+        // clean slate.
+        ...(nextStatus === 'IN_CLEANING'
+          ? {
+              riderId: null,
+              riderAcceptedAt: null,
+              riderResponseDueAt: null,
+              declinedRiderIds: { set: [] },
+            }
+          : {}),
       },
     });
 
     if (transition.count !== 1) {
       return null;
+    }
+
+    // The pickup rider has done their job once the items reach the shop. Pay
+    // them now: the return trip may well be someone else's, and they must not
+    // lose their fee for that.
+    if (isLaundry && nextStatus === 'IN_CLEANING' && order?.riderId) {
+      await creditRiderOnce(tx, { orderId, riderId: order.riderId, actorUserId });
     }
 
     await tx.auditLog.create({
@@ -348,44 +490,7 @@ export async function transitionPaidOrder({
 
       const riderId = completedOrder?.riderId;
       if (riderId) {
-        // Prefer the commission recorded at assignment; fall back to the
-        // flat rider commission if the row is missing (e.g. an order
-        // assigned outside assignRiderToPaidOrder).
-        const commission = await tx.commission.findUnique({
-          where: { orderId_riderId: { orderId, riderId } },
-          select: { amountKobo: true },
-        });
-        const commissionKobo = commission?.amountKobo ?? RIDER_COMMISSION_KOBO;
-
-        if (!commission) {
-          await tx.commission.create({
-            data: {
-              orderId,
-              riderId,
-              amountKobo: commissionKobo,
-              amount: koboToNaira(commissionKobo),
-              status: 'PENDING',
-            },
-          });
-        }
-
-        await tx.rider.update({
-          where: { id: riderId },
-          data: {
-            walletBalanceKobo: { increment: commissionKobo },
-            walletBalance: { increment: koboToNaira(commissionKobo) },
-          },
-        });
-
-        await tx.auditLog.create({
-          data: {
-            action: 'RIDER_WALLET_CREDITED',
-            entityType: 'RIDER',
-            entityId: riderId,
-            userId: actorUserId,
-            changes: JSON.stringify({ orderId, commissionKobo }),
-          },
-        });
+        await creditRiderOnce(tx, { orderId, riderId, actorUserId });
       }
 
       // Partner payout ledger: the earning exists from completion, but stays

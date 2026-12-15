@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const expiry = vi.hoisted(() => ({ expirePartnerResponses: vi.fn() }));
 
-const riders = vi.hoisted(() => ({ sweepReturnDeliveries: vi.fn() }));
+const riders = vi.hoisted(() => ({
+  sweepReturnDeliveries: vi.fn(),
+  expireRiderOffers: vi.fn(),
+}));
 
 vi.mock('@/lib/partner-response-expiry', () => expiry);
 vi.mock('@/lib/rider-routing', () => riders);
@@ -29,6 +32,7 @@ describe('POST /api/cron/partner-responses', () => {
       unassigned: 1,
       skipped: 0,
     });
+    riders.expireRiderOffers.mockResolvedValue({ examined: 4, moved: 3 });
     riders.sweepReturnDeliveries.mockResolvedValue({ examined: 2, assigned: 1, stillWaiting: 1 });
   });
 
@@ -42,6 +46,13 @@ describe('POST /api/cron/partner-responses', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ examined: 3, rerouted: 2, unassigned: 1 });
+  });
+
+  it('moves on offers whose rider did not answer in time', async () => {
+    const response = await POST(request({ 'x-cron-secret': 'sweep-secret' }));
+
+    expect(riders.expireRiderOffers).toHaveBeenCalledTimes(1);
+    expect((await response.json()).riderOffers).toEqual({ examined: 4, moved: 3 });
   });
 
   it('also retries ready orders that still have no rider', async () => {

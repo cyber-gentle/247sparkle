@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { expirePartnerResponses } from '@/lib/partner-response-expiry';
-import { sweepReturnDeliveries } from '@/lib/rider-routing';
+import { expireRiderOffers, sweepReturnDeliveries } from '@/lib/rider-routing';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,8 +36,16 @@ export async function POST(request: NextRequest) {
     const result = await expirePartnerResponses(ranAt);
     // Same ten-minute tick: give any ready order still without a rider another
     // try, so a rider coming on duty picks up what was waiting.
+    // A rider who was offered a job and let the window pass loses it to the
+    // next rider; do that first so the return sweep sees the freed orders.
+    const riderOffers = await expireRiderOffers(ranAt);
     const returnDeliveries = await sweepReturnDeliveries();
-    return NextResponse.json({ ranAt: ranAt.toISOString(), ...result, returnDeliveries });
+    return NextResponse.json({
+      ranAt: ranAt.toISOString(),
+      ...result,
+      riderOffers,
+      returnDeliveries,
+    });
   } catch (error) {
     console.error('Partner response sweep failed:', error);
     return NextResponse.json({ error: 'Sweep failed' }, { status: 500 });

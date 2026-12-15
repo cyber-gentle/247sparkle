@@ -59,3 +59,9 @@ export function assertOrderTransition(from: string, to: string): asserts to is O
  * re-routed to the next available shop.
  */
 export const PARTNER_RESPONSE_WINDOW_MS = 3 * 60 * 60 * 1000; // 3 hours
+
+/**
+ * How long a rider has to accept a job offered to them, by an admin or
+ * automatically. After that the job moves to the next rider.
+ */
+export const RIDER_RESPONSE_WINDOW_MS = 30 * 60 * 1000; // 30 minutes
