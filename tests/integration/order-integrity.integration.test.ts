@@ -50,11 +50,13 @@ describe('database-backed order integrity', () => {
         orderId: order.id,
         riderId: first.rider.id,
         actorUserId: first.user.id,
+        accepted: true,
       }),
       assignRiderToPaidOrder({
         orderId: order.id,
         riderId: second.rider.id,
         actorUserId: second.user.id,
+        accepted: true,
       }),
     ]);
 
