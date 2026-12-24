@@ -9,7 +9,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock('@/lib/db', () => ({ default: db }));
 
-// The route reads identity from the middleware-injected x-user-* headers.
+// The route reads identity from the proxy-injected x-user-* headers.
 import { GET as getOrderDetails } from '@/app/api/orders/[id]/route';
 
 function customerRequest() {

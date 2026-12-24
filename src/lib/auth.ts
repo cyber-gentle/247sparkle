@@ -2,10 +2,10 @@ import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import type { NextRequest } from 'next/server';
 
-// jose is Web-Crypto based and runs in both the Edge Runtime (middleware) and
+// jose is Web-Crypto based and runs in both the Edge Runtime and
 // the Node Runtime (route handlers). jsonwebtoken was used previously but its
 // reliance on Node's crypto module caused verifyToken() to fail inside the
-// middleware, breaking every protected route even with a valid token.
+// proxy, breaking every protected route even with a valid token.
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRY = '7d';
@@ -121,7 +121,7 @@ export async function verifyToken(token: string): Promise<JWTPayload | null> {
 }
 
 export async function getSessionFromRequest(request: Pick<NextRequest, 'cookies' | 'headers'>) {
-  // Prefer the identity headers injected by middleware (already verified).
+  // Prefer the identity headers injected by the proxy (already verified).
   const userId = (request as NextRequest).headers?.get('x-user-id');
   const email = (request as NextRequest).headers?.get('x-user-email');
   const role = (request as NextRequest).headers?.get('x-user-role');

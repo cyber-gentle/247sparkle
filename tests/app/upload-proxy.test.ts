@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
-import { middleware } from '@/middleware';
+import { proxy } from '@/proxy';
 
-describe('signup photo upload middleware', () => {
+describe('signup photo upload proxy', () => {
   it('allows an anonymous same-origin upload to reach the handler', async () => {
-    const response = await middleware(
+    const response = await proxy(
       new NextRequest('http://localhost:4028/api/upload', {
         method: 'POST',
         headers: { origin: 'http://localhost:4028' },
@@ -14,7 +14,7 @@ describe('signup photo upload middleware', () => {
   });
 
   it('blocks cross-origin upload requests', async () => {
-    const response = await middleware(
+    const response = await proxy(
       new NextRequest('http://localhost:4028/api/upload', {
         method: 'POST',
         headers: { origin: 'https://attacker.example' },

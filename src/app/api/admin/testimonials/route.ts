@@ -3,7 +3,7 @@ import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 
 // Admin testimonial moderation. Listing and moderation live under /api/admin/,
-// so middleware already rejects non-admin callers; requireRole re-asserts it
+// so the proxy already rejects non-admin callers; requireRole re-asserts it
 // in the handler like every other admin route.
 
 /**

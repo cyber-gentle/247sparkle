@@ -4,10 +4,10 @@ import { NextRequest } from 'next/server';
 import prisma from '@/lib/db';
 import { verifyToken, signToken } from '@/lib/auth';
 import { POST as customerLogin } from '@/app/api/auth/customer/login/route';
-import { middleware } from '@/middleware';
+import { proxy } from '@/proxy';
 import { jsonRequest } from './helpers';
 
-describe('database-backed session and middleware behavior', () => {
+describe('database-backed session and proxy behavior', () => {
   it('creates a verifiable HttpOnly customer session only for a valid customer password', async () => {
     const password = 'Correct-password-123';
     const user = await prisma.user.create({
@@ -40,7 +40,7 @@ describe('database-backed session and middleware behavior', () => {
     expect(failure.headers.get('set-cookie')).toBeNull();
   });
 
-  it('enforces middleware role, origin, and spoofed-header protections', async () => {
+  it('enforces proxy role, origin, and spoofed-header protections', async () => {
     const customerToken = await signToken({
       userId: 'actual-customer-id',
       email: 'customer@example.test',
@@ -52,17 +52,17 @@ describe('database-backed session and middleware behavior', () => {
       role: 'ADMIN',
     });
 
-    const anonymous = await middleware(new NextRequest('http://localhost:4028/api/orders'));
+    const anonymous = await proxy(new NextRequest('http://localhost:4028/api/orders'));
     expect(anonymous.status).toBe(401);
 
-    const wrongRole = await middleware(
+    const wrongRole = await proxy(
       new NextRequest('http://localhost:4028/api/admin/users', {
         headers: { cookie: `auth_token=${customerToken}` },
       })
     );
     expect(wrongRole.status).toBe(403);
 
-    const blockedOrigin = await middleware(
+    const blockedOrigin = await proxy(
       new NextRequest('http://localhost:4028/api/orders', {
         method: 'POST',
         headers: { cookie: `auth_token=${customerToken}`, origin: 'https://attacker.example' },
@@ -70,7 +70,7 @@ describe('database-backed session and middleware behavior', () => {
     );
     expect(blockedOrigin.status).toBe(403);
 
-    const renderProxyAllowed = await middleware(
+    const renderProxyAllowed = await proxy(
       new NextRequest('http://two47sparkle.onrender.com:10000/api/auth/partner/login', {
         method: 'POST',
         headers: {
@@ -87,7 +87,7 @@ describe('database-backed session and middleware behavior', () => {
       email: 'rider@example.test',
       role: 'RIDER',
     });
-    const riderOrderAccess = await middleware(
+    const riderOrderAccess = await proxy(
       new NextRequest('http://localhost:4028/api/orders/order-123', {
         headers: { cookie: `auth_token_rider=${riderToken}` },
       })
@@ -95,7 +95,7 @@ describe('database-backed session and middleware behavior', () => {
     expect(riderOrderAccess.status).toBe(200);
     expect(riderOrderAccess.headers.get('x-middleware-request-x-user-role')).toBe('RIDER');
 
-    const admin = await middleware(
+    const admin = await proxy(
       new NextRequest('http://localhost:4028/api/admin/users', {
         headers: {
           cookie: `auth_token=${adminToken}`,

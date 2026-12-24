@@ -5,7 +5,7 @@
 // brute-force attacks (each instance enforces the window independently).
 // If the app moves to a multi-instance serverless platform and auth abuse
 // becomes a concern, swap this for a shared store (e.g. Upstash Redis) —
-// the call site in middleware.ts doesn't need to change.
+// the call site in proxy.ts doesn't need to change.
 
 type Window = { count: number; resetAt: number };
 
