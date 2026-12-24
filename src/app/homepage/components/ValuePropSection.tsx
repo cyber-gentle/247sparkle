@@ -51,7 +51,7 @@ const VALUE_ITEMS = [
     icon: ShieldCheck,
     title: 'Items covered in our care',
     description:
-      'Items in our care are covered by our insurance policy. If something is damaged or lost, tell us and we will put it right.',
+      'Items in our care are covered by our insurance policy, subject to its terms. If something is damaged or lost, tell us and we will handle the claim with you.',
   },
   {
     id: 'value-verified',

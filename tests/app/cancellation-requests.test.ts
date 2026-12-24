@@ -50,7 +50,7 @@ describe('customer cancellation requests', () => {
     db.customer.findUnique.mockResolvedValue({ id: 'customer-1' });
     db.order.findFirst.mockResolvedValue({
       id: 'order-1',
-      status: 'PICKED_UP',
+      status: 'RIDER_ASSIGNED',
       paymentStatus: 'PAID',
       cancellation: null,
     });
@@ -79,7 +79,7 @@ describe('customer cancellation requests', () => {
   it('refuses duplicate requests and finished orders', async () => {
     db.order.findFirst.mockResolvedValue({
       id: 'order-1',
-      status: 'PICKED_UP',
+      status: 'RIDER_ASSIGNED',
       cancellation: { id: 'existing' },
     });
     expect((await POST(post({ type: 'CANCEL', reason: REASON }), orderParams)).status).toBe(409);

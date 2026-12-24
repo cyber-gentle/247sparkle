@@ -149,12 +149,22 @@ describe('cancelling and refunding', () => {
     expect((await theOrder()).status).toBe('CANCELLED');
 
     await prisma.cancellationRequest.deleteMany();
-    await setOrder({ status: 'IN_CLEANING', partnerId: shopId });
+    await setOrder({ status: 'RIDER_ASSIGNED' });
     await ask('REFUND');
+    await setOrder({ status: 'IN_CLEANING', partnerId: shopId });
     await adminDecides({ action: 'APPROVE' });
     expect((await theOrder()).status).toBe('IN_CLEANING');
     expect((await adminDecides({ action: 'MARK_REFUNDED' })).status).toBe(409);
   });
+
+  it.each(['PICKED_UP', 'IN_CLEANING', 'OUT_FOR_DELIVERY', 'IN_PROGRESS'])(
+    'does not let a customer cancel or be refunded once %s',
+    async (status) => {
+      await setOrder({ status });
+      expect((await ask('CANCEL')).status).toBe(409);
+      expect((await ask('REFUND')).status).toBe(409);
+    }
+  );
 
   it('holds the shop’s pay while a refund is open, and pays it when declined', async () => {
     await finishOrder();

@@ -28,7 +28,7 @@ export default function HowItWorksPage() {
             {[
               {
                 title: 'You choose the time',
-                body: 'Pickup windows are morning (9:00–12:00), afternoon (13:00–16:00) or late afternoon (16:00–18:00). Prefer to drop off yourself? Choose a partner shop and the date you want your items back.',
+                body: 'Pickup windows are morning (9:00–12:00), afternoon (13:00–16:00) or late afternoon (16:00–18:00). Prefer to drop off yourself? Choose partner drop-off and the date you want your items back, and we will tell you which shop to use.',
               },
               {
                 title: 'You see the price first',
@@ -36,7 +36,7 @@ export default function HowItWorksPage() {
               },
               {
                 title: 'You can follow the order',
-                body: 'Your order page shows the current stage — rider assigned, picked up, in cleaning, out for delivery — and who your rider is, with a call button.',
+                body: 'Your order page shows when your order is in progress and when it is delivered, and who your rider is, with a call button.',
               },
             ].map((item) => (
               <div

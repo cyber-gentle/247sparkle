@@ -47,7 +47,7 @@ const DIFFERENTIATORS = [
   {
     icon: ShieldCheck,
     title: 'Your items are covered',
-    body: 'Items in our care are covered by our insurance policy. If something is damaged or lost, tell us and we will put it right.',
+    body: 'Items in our care are covered by our insurance policy, subject to its terms. If something is damaged or lost, tell us and we will handle the claim with you.',
   },
   {
     icon: BadgeCheck,
@@ -57,7 +57,7 @@ const DIFFERENTIATORS = [
   {
     icon: ClipboardCheck,
     title: 'You can see where your order is',
-    body: 'Your order page tracks each stage — rider assigned, picked up, in cleaning, out for delivery, completed — and shows your rider’s name with a call button. No wondering where your clothes are.',
+    body: 'Your order page shows when your order is in progress and when it is delivered, and gives your rider’s name with a call button.',
   },
   {
     icon: Headset,

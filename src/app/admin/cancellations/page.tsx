@@ -86,7 +86,7 @@ export default function AdminCancellationsPage() {
         ? 'The order carries on, so the customer gets their items back.'
         : 'The order will be cancelled.';
     const items = ['PICKED_UP', 'IN_CLEANING', 'OUT_FOR_DELIVERY'].includes(status)
-      ? ' The items are with the rider or shop: arrange their return yourself.'
+      ? ' The items have already been collected, so your terms give no refund: decline unless you want to make an exception. If you approve, arrange their return yourself.'
       : '';
     const refund =
       paymentStatus === 'PAID' ? ' You then send the refund in Paystack and record it here.' : '';
