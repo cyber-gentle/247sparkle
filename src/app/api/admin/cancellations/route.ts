@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
+import { OPEN_REQUEST_STATUSES } from '@/lib/cancellations';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,14 +11,25 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return auth.response;
 
   try {
-    const requests = await prisma.cancellationRequest.findMany({
-      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-      take: 50,
-      include: {
-        order: { select: { id: true, status: true, paymentStatus: true, totalAmount: true } },
-        customer: { select: { user: { select: { fullName: true, phone: true } } } },
-      },
-    });
+    const include = {
+      order: { select: { id: true, status: true, paymentStatus: true, totalAmount: true } },
+      customer: { select: { user: { select: { fullName: true, phone: true } } } },
+    };
+    // Open requests are listed in full, oldest first: money is on hold for them.
+    const [open, closed] = await Promise.all([
+      prisma.cancellationRequest.findMany({
+        where: { status: { in: [...OPEN_REQUEST_STATUSES] } },
+        orderBy: { createdAt: 'asc' },
+        include,
+      }),
+      prisma.cancellationRequest.findMany({
+        where: { status: { notIn: [...OPEN_REQUEST_STATUSES] } },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        include,
+      }),
+    ]);
+    const requests = [...open, ...closed];
 
     return NextResponse.json(
       {

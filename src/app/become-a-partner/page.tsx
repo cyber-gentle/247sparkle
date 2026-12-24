@@ -18,7 +18,7 @@ import { RIDER_TASK_FEE_NAIRA, PARTNER_REVENUE_SHARE } from '@/lib/commission-ra
 export const metadata: Metadata = {
   title: 'Become a Partner — Laundry Business Partners & Delivery Riders in Otukpo',
   description:
-    'Partner with 247Sparkle in Otukpo: receive paid laundry orders as a laundry business partner, or earn ₦200 per completed delivery as a rider. See requirements and earnings.',
+    'Partner with 247Sparkle in Otukpo: receive paid laundry orders as a laundry business partner, or earn ₦200 per completed trip as a rider. See requirements and earnings.',
   alternates: { canonical: '/become-a-partner' },
 };
 
@@ -154,8 +154,8 @@ export default function BecomeAPartnerPage() {
                   </p>
                   <p className="mt-1 text-sm leading-relaxed text-slate-700">
                     A flat <span className="font-bold text-[#1A0A5E]">₦{RIDER_TASK_FEE_NAIRA}</span>{' '}
-                    per completed delivery, credited to your rider wallet. Request a withdrawal to
-                    your bank account from your rider portal any time.
+                    per completed trip (pickup or return), credited to your rider wallet. Request a
+                    withdrawal to your bank account from your rider portal any time.
                   </p>
                 </div>
 

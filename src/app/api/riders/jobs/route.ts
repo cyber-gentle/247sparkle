@@ -4,6 +4,7 @@ import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { formatOrderNumber } from '@/lib/order-utils';
 import { RIDER_TASK_FEE_NAIRA } from '@/lib/commission-rates';
+import { addressArea } from '@/lib/address-area';
 
 // Laundry jobs the assigned rider still needs to act on. COMPLETED/CANCELLED
 // and later-stage partner work is history, not an actionable job.
@@ -90,20 +91,9 @@ export async function GET(request: NextRequest) {
         // trip for a rider. NULL (older orders) means home pickup and stays in.
         OR: [{ pickupOption: null }, { pickupOption: { not: 'PARTNER_DROPOFF' } }],
       },
-      include: {
-        customer: {
-          include: {
-            user: {
-              select: {
-                fullName: true,
-                email: true,
-                phone: true,
-              },
-            },
-          },
-        },
-        items: true,
-      },
+      // No customer details: every approved rider sees this list, and only the
+      // one who takes the job needs them.
+      include: { items: true },
       orderBy: BY_BOOKING,
       take: 20,
     });
@@ -158,23 +148,19 @@ export async function GET(request: NextRequest) {
     const toJobDTO = (
       order: (typeof availableJobs)[number] & {
         commissions?: Array<{ amount: number }>;
-      }
+      },
+      { accepted }: { accepted: boolean }
     ) => ({
       id: order.id,
       orderNumber: formatOrderNumber(order.id),
       serviceType: order.serviceType,
       status: order.status,
       taskFee: order.commissions?.[0]?.amount ?? RIDER_TASK_FEE_NAIRA,
-      pickupAddress: order.pickupAddress,
-      deliveryAddress: order.deliveryAddress,
+      pickupAddress: accepted ? order.pickupAddress : addressArea(order.pickupAddress),
+      deliveryAddress: accepted ? order.deliveryAddress : addressArea(order.deliveryAddress),
       pickupOption: order.pickupOption,
       scheduledDate: order.scheduledDate,
       scheduledTime: order.scheduledTime,
-      customer: {
-        id: order.customer?.user.fullName || 'Unknown',
-        phone: order.customer?.user.phone || '',
-        email: order.customer?.user.email || '',
-      },
       itemCount: order.items?.length || 0,
       createdAt: order.createdAt,
     });
@@ -195,17 +181,19 @@ export async function GET(request: NextRequest) {
           allTime: rider.walletBalance,
         },
         assignedJobs: assignedOrders.map((order) => ({
-          ...toJobDTO(order),
+          ...toJobDTO(order, { accepted: !!order.riderAcceptedAt }),
           // Offered to this rider but not yet accepted: the order will not
           // move until they answer, and the job is passed on if they do not.
           awaitingAcceptance: !order.riderAcceptedAt,
           responseDueAt: order.riderAcceptedAt ? null : order.riderResponseDueAt,
-          customer: {
-            name: order.customer?.user.fullName || 'Unknown',
-            phone: order.customer?.user.phone || '',
-          },
+          customer: order.riderAcceptedAt
+            ? {
+                name: order.customer?.user.fullName || 'Unknown',
+                phone: order.customer?.user.phone || '',
+              }
+            : null,
         })),
-        jobs: availableJobs.map(toJobDTO),
+        jobs: availableJobs.map((order) => toJobDTO(order, { accepted: false })),
       },
       { status: 200 }
     );

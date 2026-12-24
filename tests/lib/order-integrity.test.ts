@@ -124,7 +124,7 @@ describe('Phase 2 order integrity service', () => {
     );
     expect(tx.order.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'order-1', paymentStatus: { not: 'PAID' } },
+        where: { id: 'order-1', paymentStatus: { not: 'PAID' }, status: { not: 'CANCELLED' } },
       })
     );
   });
@@ -700,9 +700,11 @@ describe('Rider wallet crediting on order completion', () => {
     });
   });
 
-  it('pays a rider who ran both legs once, not twice', async () => {
-    // Credited at the shop; completing the order finds the marker already set.
+  it('pays a rider who ran both legs for the second one too', async () => {
+    // Credited at the shop, so the return fee is added to the same row.
     const tx = createCompletionTransaction({ alreadyCredited: true });
+    const update = vi.fn();
+    Object.assign(tx.commission, { update });
     database.$transaction.mockImplementation(
       async (callback: (transaction: typeof tx) => unknown) => callback(tx)
     );
@@ -714,7 +716,12 @@ describe('Rider wallet crediting on order completion', () => {
       actorUserId: 'user-rider',
     });
 
-    expect(tx.rider.update).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { amountKobo: { increment: 20000 }, amount: { increment: 200 } },
+      })
+    );
+    expect(tx.rider.update).toHaveBeenCalledTimes(1);
   });
 
   it.each([

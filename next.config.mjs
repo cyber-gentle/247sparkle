@@ -41,7 +41,7 @@ const nextConfig = {
             // still restricts the camera to our own origin, never an iframe.
             // microphone stays off: we never record audio.
             key: 'Permissions-Policy',
-            value: 'camera=(self), microphone=(), geolocation=(self)',
+            value: 'camera=(self), microphone=(), geolocation=()',
           },
         ],
       },

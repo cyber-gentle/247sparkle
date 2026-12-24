@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import {
   Calendar,
   MapPin,
-  Phone,
   Clock,
   ArrowRight,
   Loader,
@@ -35,9 +34,6 @@ interface Job {
   pickupOption?: string | null;
   scheduledDate: string | null;
   scheduledTime?: string | null;
-  customer: {
-    phone: string;
-  };
   itemCount: number;
   createdAt: string;
 }
@@ -47,10 +43,11 @@ interface AssignedJob extends Job {
   // they answer, and it is passed on if they do not.
   awaitingAcceptance?: boolean;
   responseDueAt?: string | null;
+  /** Null until this rider accepts the job. */
   customer: {
     name: string;
     phone: string;
-  };
+  } | null;
 }
 
 interface RiderSummary {
@@ -381,7 +378,9 @@ export default function RiderDashboardPage() {
                       <div className="flex items-start justify-between mb-3">
                         <div>
                           <h3 className="font-bold text-gray-900">{job.orderNumber}</h3>
-                          <p className="text-sm text-gray-500 mt-0.5">{job.customer.name}</p>
+                          <p className="text-sm text-gray-500 mt-0.5">
+                            {job.customer?.name ?? 'Customer details are shown once you accept'}
+                          </p>
                         </div>
                         <span
                           className={`px-2 py-1 rounded text-xs font-semibold ${
@@ -487,29 +486,20 @@ export default function RiderDashboardPage() {
                         </span>
                       </div>
 
-                      {/* Customer Info */}
+                      {/* Where and when. The customer's details come with accepting. */}
                       <div className="mb-4 space-y-2">
-                        <div className="flex items-center gap-2 text-sm">
-                          <Phone size={14} className="text-gray-400" />
-                          <a
-                            href={`tel:${job.customer.phone}`}
-                            className="text-blue-600 hover:underline"
-                          >
-                            {job.customer.phone}
-                          </a>
-                        </div>
                         <PickupTime job={job} />
                         <div className="flex items-start gap-2 text-sm">
                           <MapPin size={14} className="text-gray-400 mt-0.5" />
                           <div className="text-gray-600">
                             <div className="text-xs text-gray-400 mb-1">Pickup:</div>
-                            <p>{job.pickupAddress?.slice(0, 40)}...</p>
+                            <p>{job.pickupAddress}</p>
                           </div>
                         </div>
                         <div className="flex items-start gap-2 text-sm ml-6">
                           <div className="text-gray-600">
                             <div className="text-xs text-gray-400 mb-1">Delivery:</div>
-                            <p>{job.deliveryAddress?.slice(0, 40)}...</p>
+                            <p>{job.deliveryAddress}</p>
                           </div>
                         </div>
                       </div>

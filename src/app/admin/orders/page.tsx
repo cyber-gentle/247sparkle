@@ -1,8 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
-import { Loader, Search, UserPlus, ArrowRightCircle, Store, Banknote } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Loader,
+  Search,
+  UserPlus,
+  UserMinus,
+  ArrowRightCircle,
+  Store,
+  Banknote,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
 import { partnerPayoutDueKobo as partnerPayoutDue } from '@/lib/partner-payout-status';
@@ -35,6 +43,7 @@ type Order = {
     paidAt: string | null;
     batchId?: string | null;
   }[];
+  cancellation?: { status: string } | null;
   items: { id: string }[];
 };
 
@@ -131,6 +140,9 @@ export default function AdminOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [pageSize, setPageSize] = useState(50);
   const [busyId, setBusyId] = useState('');
   // Per-order form state, keyed by order id.
   const [riderSelections, setRiderSelections] = useState<Record<string, string>>({});
@@ -138,30 +150,44 @@ export default function AdminOrdersPage() {
   const [partnerSelections, setPartnerSelections] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    load();
     loadRiders();
     loadPartners();
   }, []);
 
-  const refreshLive = useCallback(async () => {
-    const res = await fetch('/api/admin/orders');
-    if (!res.ok) throw new Error('refresh failed');
+  // The server does the searching, so it covers every order and not just the
+  // page on screen. Only the newest request may update the list: an older, slower
+  // one would otherwise replace the results of what was typed since.
+  const latestRequest = useRef(0);
+  const fetchOrders = useCallback(async () => {
+    const request = ++latestRequest.current;
+    const params = new URLSearchParams({ page: String(page) });
+    if (statusFilter !== 'ALL') params.set('status', statusFilter);
+    if (search.trim()) params.set('q', search.trim());
+    const res = await fetch(`/api/admin/orders?${params}`);
+    if (!res.ok) throw new Error('Failed to load orders');
     const data = await res.json();
+    if (request !== latestRequest.current) return;
     setOrders(data.orders ?? []);
-  }, []);
-  const { lastUpdated, isRefreshing } = useLiveRefresh(refreshLive, { intervalMs: 20_000 });
+    setTotal(data.total ?? 0);
+    setPageSize(data.pageSize ?? 50);
+  }, [page, search, statusFilter]);
+  const { lastUpdated, isRefreshing } = useLiveRefresh(fetchOrders, { intervalMs: 20_000 });
 
-  async function load() {
+  const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/orders');
-      const data = await res.json();
-      setOrders(data.orders ?? []);
+      await fetchOrders();
     } catch {
       toast.error('Failed to load orders');
     } finally {
       setLoading(false);
     }
-  }
+  }, [fetchOrders]);
+
+  // Wait for a pause in typing before searching.
+  useEffect(() => {
+    const timer = setTimeout(load, 250);
+    return () => clearTimeout(timer);
+  }, [load]);
 
   async function loadRiders() {
     try {
@@ -287,6 +313,36 @@ export default function AdminOrdersPage() {
     }
   }
 
+  async function removeRider(order: Order) {
+    const name = order.rider?.user.fullName ?? 'this rider';
+    const warning =
+      order.status === 'OUT_FOR_DELIVERY'
+        ? ` If ${name} has already collected the items from the shop, get them back first.`
+        : '';
+    if (
+      !window.confirm(
+        `Remove ${name} from this order? They will be told, and will not be paid for this trip.${warning}`
+      )
+    ) {
+      return;
+    }
+    setBusyId(order.id);
+    try {
+      const res = await fetch(`/api/admin/orders/${order.id}/assign`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Could not remove the rider');
+        return;
+      }
+      toast.success(data.message);
+      load();
+    } catch {
+      toast.error('Network error');
+    } finally {
+      setBusyId('');
+    }
+  }
+
   async function updateStatus(orderId: string) {
     const status =
       statusSelections[orderId] ??
@@ -319,17 +375,7 @@ export default function AdminOrdersPage() {
     }
   }
 
-  const filtered = orders.filter((o) => {
-    const matchesStatus = statusFilter === 'ALL' || o.status === statusFilter;
-    const q = search.toLowerCase();
-    const matchesSearch =
-      !q ||
-      o.customer.user.fullName.toLowerCase().includes(q) ||
-      o.customer.user.email.toLowerCase().includes(q) ||
-      o.id.toLowerCase().includes(q) ||
-      o.serviceType.toLowerCase().includes(q);
-    return matchesStatus && matchesSearch;
-  });
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
 
   const statuses = [
     'ALL',
@@ -389,13 +435,19 @@ export default function AdminOrdersPage() {
               type="text"
               placeholder="Search by customer, email, order ID, or service…"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
               className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#1A0A5E]"
             />
           </div>
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
             className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1A0A5E]"
           >
             {statuses.map((s) => (
@@ -411,7 +463,7 @@ export default function AdminOrdersPage() {
             <div className="flex items-center justify-center py-16">
               <Loader className="animate-spin text-[#1A0A5E]" size={28} />
             </div>
-          ) : filtered.length === 0 ? (
+          ) : orders.length === 0 ? (
             <p className="py-12 text-center text-sm text-slate-500">No orders found.</p>
           ) : (
             <div className="overflow-x-auto">
@@ -432,7 +484,7 @@ export default function AdminOrdersPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((order) => (
+                  {orders.map((order) => (
                     <tr
                       key={order.id}
                       className="border-b border-slate-100 hover:bg-slate-50 transition"
@@ -476,6 +528,16 @@ export default function AdminOrdersPage() {
                             Awaiting acceptance
                           </span>
                         ) : null}
+                        {order.rider &&
+                          ['RIDER_ASSIGNED', 'OUT_FOR_DELIVERY'].includes(order.status) && (
+                            <button
+                              onClick={() => removeRider(order)}
+                              disabled={busyId === order.id}
+                              className="mt-1 flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-red-600 hover:underline disabled:opacity-50"
+                            >
+                              <UserMinus size={12} aria-hidden="true" /> Remove rider
+                            </button>
+                          )}
                       </td>
                       <td className="px-5 py-4 text-slate-600">
                         {order.partner?.businessName ?? '—'}
@@ -618,6 +680,29 @@ export default function AdminOrdersPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {total > 0 && (
+            <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 text-sm text-slate-600">
+              <span>
+                {total.toLocaleString()} order{total === 1 ? '' : 's'} · page {page} of {pageCount}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setPage((current) => current - 1)}
+                  disabled={page <= 1}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  onClick={() => setPage((current) => current + 1)}
+                  disabled={page >= pageCount}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 font-semibold disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           )}
         </div>

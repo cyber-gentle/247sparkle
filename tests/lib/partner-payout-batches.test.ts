@@ -128,7 +128,7 @@ describe('end-of-day partner payout batches', () => {
     const where = db.commission.findMany.mock.calls[0][0].where;
     expect(where.batchId).toBeNull();
     expect(where.status).toBe('PENDING');
-    expect(where.order).toEqual({
+    expect(where.order).toMatchObject({
       status: 'COMPLETED',
       updatedAt: { lt: new Date('2026-12-08T00:00:00Z') },
     });

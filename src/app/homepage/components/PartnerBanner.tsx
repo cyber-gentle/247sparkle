@@ -82,8 +82,8 @@ export default function PartnerBanner() {
                 </h3>
                 <p className="mb-4 flex-1 text-sm leading-relaxed text-white/60 md:mb-5">
                   Pick up and deliver laundry orders across Otukpo when it suits you. Earn ₦
-                  {RIDER_TASK_FEE_NAIRA} on every completed delivery and withdraw to your bank from
-                  your rider portal.
+                  {RIDER_TASK_FEE_NAIRA} on every completed trip and withdraw to your bank from your
+                  rider portal.
                 </p>
                 <Link
                   href="/rider/signup"

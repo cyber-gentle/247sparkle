@@ -115,6 +115,33 @@ async function tellRiderOffered(riderId: string, orderId: string, leg: Leg): Pro
   });
 }
 
+/** Tell a rider an admin has taken a job off them, so they do not turn up for it. */
+export async function tellRiderReleased(riderId: string, orderId: string): Promise<void> {
+  const rider = await prisma.rider.findUnique({
+    where: { id: riderId },
+    select: { user: { select: { email: true, fullName: true } } },
+  });
+  if (!rider?.user.email) return;
+  const label = formatOrderNumber(orderId);
+  const message = `Order ${label} has been taken off your list and will go to another rider. Please do not collect or deliver it. If you already have the items, contact us straight away.`;
+  await sendEmail({
+    to: rider.user.email,
+    subject: `Order ${label} is no longer yours — 247Sparkle`,
+    text: [
+      `Hello ${rider.user.fullName},`,
+      '',
+      message,
+      '',
+      '— 247Sparkle Laundry & Cleaning Services',
+    ].join('\n'),
+    html: `
+      <p>Hello ${rider.user.fullName},</p>
+      <p>${message}</p>
+      <p>&mdash; 247Sparkle Laundry &amp; Cleaning Services</p>
+    `,
+  });
+}
+
 const NO_RIDER_REASON = {
   PICKUP: 'NO_RIDER_FOR_PICKUP',
   RETURN: 'NO_RIDER_FOR_RETURN',

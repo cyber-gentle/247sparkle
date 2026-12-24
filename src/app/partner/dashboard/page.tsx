@@ -46,7 +46,7 @@ interface PartnerEarnings {
     id: string;
     earnedKobo: number;
     earnedAmount: number;
-    paymentStatus: 'PAID' | 'AWAITING';
+    paymentStatus: 'PAID' | 'AWAITING' | 'REFUNDED';
     paidAt: string | null;
     completedAt: string;
     payoutFailed: boolean;
@@ -739,10 +739,16 @@ export default function PartnerDashboardPage() {
                             className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
                               order.paymentStatus === 'PAID'
                                 ? 'bg-green-100 text-green-700'
-                                : 'bg-amber-100 text-amber-700'
+                                : order.paymentStatus === 'REFUNDED'
+                                  ? 'bg-slate-100 text-slate-600'
+                                  : 'bg-amber-100 text-amber-700'
                             }`}
                           >
-                            {order.paymentStatus === 'PAID' ? 'Paid' : 'Awaiting payment'}
+                            {order.paymentStatus === 'PAID'
+                              ? 'Paid'
+                              : order.paymentStatus === 'REFUNDED'
+                                ? 'Refunded to customer'
+                                : 'Awaiting payment'}
                           </span>
                         </div>
                       </button>

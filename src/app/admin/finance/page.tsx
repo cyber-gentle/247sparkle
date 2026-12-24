@@ -43,13 +43,18 @@ type Batch = {
 };
 
 type Stats = {
-  totalRevenue: number;
   paidRevenue: number;
-  totalCommissions: number;
-  pendingCommissions: number;
-  orderCount: number;
-  paidOrderCount: number;
+  paidOrders: number;
+  refunds: number;
+  refundCount: number;
+  netRevenue: number;
+  owedToShops: number;
+  shopOrders: number;
+  owedToRiders: number;
+  withdrawalRequests: number;
 };
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 export default function AdminFinancePage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -170,29 +175,13 @@ export default function AdminFinancePage() {
 
   async function load() {
     try {
-      const res = await fetch('/api/admin/orders');
-      const data = await res.json();
-      const all: Order[] = data.orders ?? [];
-      setOrders(all);
-
-      const totalRevenue = all.reduce((s, o) => s + o.totalAmount, 0);
-      const paidRevenue = all
-        .filter((o) => o.paymentStatus === 'PAID')
-        .reduce((s, o) => s + o.totalAmount, 0);
-      const allCommissions = all.flatMap((o) => o.commissions ?? []);
-      const totalCommissions = allCommissions.reduce((s, c) => s + c.amount, 0);
-      const pendingCommissions = allCommissions
-        .filter((c) => c.status === 'PENDING')
-        .reduce((s, c) => s + c.amount, 0);
-
-      setStats({
-        totalRevenue,
-        paidRevenue,
-        totalCommissions,
-        pendingCommissions,
-        orderCount: all.length,
-        paidOrderCount: all.filter((o) => o.paymentStatus === 'PAID').length,
-      });
+      const [totals, recent] = await Promise.all([
+        fetch('/api/admin/finance'),
+        fetch('/api/admin/orders?paymentStatus=PAID'),
+      ]);
+      if (!totals.ok || !recent.ok) throw new Error('Failed to load finance data');
+      setStats(await totals.json());
+      setOrders((await recent.json()).orders ?? []);
     } catch {
       toast.error('Failed to load finance data');
     } finally {
@@ -200,7 +189,7 @@ export default function AdminFinancePage() {
     }
   }
 
-  const recentPaid = orders.filter((o) => o.paymentStatus === 'PAID').slice(0, 20);
+  const recentPaid = orders.slice(0, 20);
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-10">
@@ -239,30 +228,30 @@ export default function AdminFinancePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {[
                 {
-                  label: 'Total Revenue',
-                  value: `₦${(stats?.totalRevenue ?? 0).toLocaleString()}`,
-                  sub: `${stats?.orderCount ?? 0} orders`,
+                  label: 'Revenue after refunds',
+                  value: stats && `₦${stats.netRevenue.toLocaleString()}`,
+                  sub: stats && `From ${count(stats.paidOrders, 'paid order')}`,
                   icon: TrendingUp,
                   color: 'text-[#1A0A5E]',
                 },
                 {
-                  label: 'Paid Revenue',
-                  value: `₦${(stats?.paidRevenue ?? 0).toLocaleString()}`,
-                  sub: `${stats?.paidOrderCount ?? 0} paid orders`,
+                  label: 'Refunded',
+                  value: stats && `₦${stats.refunds.toLocaleString()}`,
+                  sub: stats && count(stats.refundCount, 'refund'),
                   icon: DollarSign,
                   color: 'text-green-600',
                 },
                 {
-                  label: 'Total Commissions',
-                  value: `₦${(stats?.totalCommissions ?? 0).toLocaleString()}`,
-                  sub: 'Rider + partner',
+                  label: 'Owed to shops',
+                  value: stats && `₦${stats.owedToShops.toLocaleString()}`,
+                  sub: stats && count(stats.shopOrders, 'finished order'),
                   icon: Wallet,
                   color: 'text-purple-600',
                 },
                 {
-                  label: 'Pending Commissions',
-                  value: `₦${(stats?.pendingCommissions ?? 0).toLocaleString()}`,
-                  sub: 'Awaiting payout',
+                  label: 'Owed to riders',
+                  value: stats && `₦${stats.owedToRiders.toLocaleString()}`,
+                  sub: stats && `${count(stats.withdrawalRequests, 'withdrawal request')} waiting`,
                   icon: Clock,
                   color: 'text-amber-600',
                 },
@@ -279,8 +268,8 @@ export default function AdminFinancePage() {
                       </p>
                       <Icon size={20} className={card.color} />
                     </div>
-                    <p className={`text-2xl font-extrabold ${card.color}`}>{card.value}</p>
-                    <p className="text-xs text-slate-500 mt-1">{card.sub}</p>
+                    <p className={`text-2xl font-extrabold ${card.color}`}>{card.value ?? '—'}</p>
+                    <p className="text-xs text-slate-500 mt-1">{card.sub ?? 'Could not load'}</p>
                   </div>
                 );
               })}

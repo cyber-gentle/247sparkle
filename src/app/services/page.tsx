@@ -384,7 +384,7 @@ export default function ServicesPage() {
           </div>
 
           <p className="mt-6 text-center text-xs text-slate-500">
-            Delivery riders earn ₦{RIDER_TASK_FEE_NAIRA} per completed delivery —{' '}
+            Delivery riders earn ₦{RIDER_TASK_FEE_NAIRA} per completed trip —{' '}
             <Link href="/become-a-partner" className="font-semibold underline">
               become a partner
             </Link>

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
+import { NO_OPEN_REQUEST } from '@/lib/cancellations';
 import {
   PayoutError,
   reconcileOpenBatches,
@@ -39,7 +40,12 @@ export async function GET(request: NextRequest) {
       }),
       prisma.commission.groupBy({
         by: ['partnerId'],
-        where: { status: 'PENDING', batchId: null, order: { status: 'COMPLETED' } },
+        where: {
+          partnerId: { not: null },
+          status: 'PENDING',
+          batchId: null,
+          order: { status: 'COMPLETED', ...NO_OPEN_REQUEST },
+        },
         _sum: { amountKobo: true },
         _count: { _all: true },
       }),
