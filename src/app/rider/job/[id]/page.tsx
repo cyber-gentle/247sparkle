@@ -30,11 +30,12 @@ interface Order {
   pickupOption?: string | null;
   scheduledDate: string | null;
   scheduledTime?: string | null;
+  /** Null until this rider accepts the job. */
   customer: {
     fullName: string;
     phone: string;
     email: string;
-  };
+  } | null;
   partner?: {
     id: string;
     businessName: string;
@@ -69,34 +70,6 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
   useEffect(() => {
     paramPromise.then(setParams);
   }, [paramPromise]);
-
-  // Feed the rider's GPS position while a job page is open, so the customer's
-  // tracking map follows the rider between pickup and delivery.
-  useEffect(() => {
-    if (!order || order.status === 'COMPLETED' || order.status === 'CANCELLED') return;
-    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
-
-    const postPosition = (position: GeolocationPosition) => {
-      fetch('/api/riders/location', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-        }),
-      }).catch(() => {
-        /* keep watching even if a single update fails */
-      });
-    };
-
-    const watchId = navigator.geolocation.watchPosition(postPosition, () => {}, {
-      enableHighAccuracy: false,
-      maximumAge: 10_000,
-      timeout: 20_000,
-    });
-
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, [order?.status, order?.id]);
 
   const fetchOrder = useCallback(
     async (silent = false) => {
@@ -351,25 +324,37 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
           <div className="px-6 py-6 border-b border-gray-200">
             <h3 className="font-semibold text-gray-900 mb-4">Customer Information</h3>
             <div className="space-y-3">
-              <div>
-                <p className="text-sm text-gray-500">Name</p>
-                <p className="font-semibold text-gray-900">{order.customer.fullName}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <Phone size={16} className="text-gray-400" />
-                <a href={`tel:${order.customer.phone}`} className="text-blue-600 hover:underline">
-                  {order.customer.phone}
-                </a>
-              </div>
-              <div className="flex items-center gap-2">
-                <Mail size={16} className="text-gray-400" />
-                <a
-                  href={`mailto:${order.customer.email}`}
-                  className="text-blue-600 hover:underline"
-                >
-                  {order.customer.email}
-                </a>
-              </div>
+              {order.customer ? (
+                <>
+                  <div>
+                    <p className="text-sm text-gray-500">Name</p>
+                    <p className="font-semibold text-gray-900">{order.customer.fullName}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Phone size={16} className="text-gray-400" />
+                    <a
+                      href={`tel:${order.customer.phone}`}
+                      className="text-blue-600 hover:underline"
+                    >
+                      {order.customer.phone}
+                    </a>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Mail size={16} className="text-gray-400" />
+                    <a
+                      href={`mailto:${order.customer.email}`}
+                      className="text-blue-600 hover:underline"
+                    >
+                      {order.customer.email}
+                    </a>
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm text-gray-600">
+                  You will see the customer’s name, phone number and full address once you accept
+                  this job.
+                </p>
+              )}
             </div>
           </div>
 
@@ -694,18 +679,18 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
                     <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide block">
                       Step 2: Deliver to Customer
                     </span>
-                    <p className="font-bold text-gray-900">{order.customer.fullName}</p>
+                    <p className="font-bold text-gray-900">{order.customer?.fullName}</p>
                     <p className="text-xs text-gray-600 flex items-start gap-1 pt-0.5">
                       <MapPin size={13} className="text-green-600 shrink-0 mt-0.5" />
                       <span>{order.deliveryAddress}</span>
                     </p>
                     <div className="pt-1">
                       <a
-                        href={`tel:${order.customer.phone}`}
+                        href={`tel:${order.customer?.phone}`}
                         className="text-xs text-cyan-700 font-semibold hover:underline inline-flex items-center gap-1"
                       >
                         <Phone size={12} />
-                        {order.customer.phone}
+                        {order.customer?.phone}
                       </a>
                     </div>
                   </div>

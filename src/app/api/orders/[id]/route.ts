@@ -8,6 +8,8 @@ import {
   getDropoffStage,
 } from '@/lib/customer-order-status';
 import { isDropoffOrder } from '@/lib/dropoff';
+import { addressArea } from '@/lib/address-area';
+import { customerRequestOption } from '@/lib/cancellations';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireSession(request);
@@ -140,6 +142,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
               subtotal: item.subtotal,
               isWhiteGroup: item.isWhiteGroup,
             })),
+            requestOption: customerRequestOption(order),
             cancellation: order.cancellation
               ? {
                   id: order.cancellation.id,
@@ -170,6 +173,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       : null;
     const taskFee = isRider ? (riderCommission?.amount ?? RIDER_TASK_FEE_NAIRA) : undefined;
 
+    // Offered to this rider but not taken: enough to decide, not who it is for.
+    const undecided = isRider && order.rider?.userId === userId && !order.riderAcceptedAt;
+
     // Format the response
     const formattedOrder = {
       id: order.id,
@@ -187,8 +193,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       riderResponseDueAt: isRider ? order.riderResponseDueAt : undefined,
       createdAt: order.createdAt,
       pickupOption: order.pickupOption,
-      pickupAddress: order.pickupAddress,
-      deliveryAddress: order.deliveryAddress,
+      pickupAddress: undecided ? addressArea(order.pickupAddress) : order.pickupAddress,
+      deliveryAddress: undecided ? addressArea(order.deliveryAddress) : order.deliveryAddress,
       scheduledDate: order.scheduledDate,
       scheduledTime: order.scheduledTime,
       items: order.items.map((item) => ({
@@ -199,21 +205,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         subtotal: isRider ? undefined : item.subtotal,
         isWhiteGroup: item.isWhiteGroup,
       })),
-      customer: {
-        fullName: order.customer.user.fullName,
-        email: order.customer.user.email,
-        phone: order.customer.user.phone,
-      },
+      customer: undecided
+        ? null
+        : {
+            fullName: order.customer.user.fullName,
+            email: order.customer.user.email,
+            phone: order.customer.user.phone,
+          },
       rider: order.rider
         ? {
             id: order.rider.id,
             fullName: order.rider.user.fullName,
             phone: order.rider.user.phone,
             availabilityStatus: order.rider.availabilityStatus,
-            // Operational location remains available to authorised staff roles.
-            latitude: order.rider.currentLatitude,
-            longitude: order.rider.currentLongitude,
-            lastLocationUpdate: order.rider.lastLocationUpdate,
           }
         : null,
       partner: order.partner

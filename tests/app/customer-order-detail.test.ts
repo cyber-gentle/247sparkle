@@ -120,7 +120,8 @@ describe('GET /api/orders/[id] (order detail payload)', () => {
     const data = await response.json();
     expect(response.status).toBe(200);
     expect(data.order.status).toBe('OUT_FOR_DELIVERY');
-    expect(data.order.rider.latitude).toBe(7.2081);
+    // Rider GPS is no longer collected or shown to anyone.
+    expect(JSON.stringify(data.order)).not.toContain('7.2081');
   });
 
   it('shows a safe order-placed stage for a pending order', async () => {

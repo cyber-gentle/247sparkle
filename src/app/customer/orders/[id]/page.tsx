@@ -59,6 +59,8 @@ interface OrderDetails {
     certificateNumber: string;
     issuedAt: string;
   };
+  /** What the customer can ask for now; null when nothing. */
+  requestOption?: 'CHANGE' | 'REPORT_PROBLEM' | null;
   cancellation?: {
     id: string;
     type: string;
@@ -142,7 +144,7 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
       const response = await fetch(`/api/orders/${orderId}/cancellation`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: cancelType, reason: cancelReason.trim() }),
+        body: JSON.stringify({ type: requestType, reason: cancelReason.trim() }),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -160,11 +162,14 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
     }
   };
 
-  const canRequestChange =
-    order &&
-    order.status !== 'Delivered' &&
-    order.status !== 'Completed' &&
-    order.status !== 'Cancelled';
+  const reporting = order?.requestOption === 'REPORT_PROBLEM';
+  // There is nothing to refund on an unpaid order, or to cancel on a finished one.
+  const requestTypes: ('CANCEL' | 'REFUND')[] = reporting
+    ? ['REFUND']
+    : order?.paymentStatus === 'PAID'
+      ? ['CANCEL', 'REFUND']
+      : ['CANCEL'];
+  const requestType = requestTypes.includes(cancelType) ? cancelType : requestTypes[0];
 
   // Paystack's callback_url lands the customer back here with ?payment=return.
   // Close the payment loop client-side by verifying the transaction — the
@@ -481,9 +486,9 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
         )}
 
         {/* Cancellation / refund request */}
-        {canRequestChange && (
+        {(order.requestOption || order.cancellation) && (
           <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-8">
-            {order.cancellation ? (
+            {order.cancellation && !order.requestOption ? (
               <div>
                 <h3 className="text-lg font-bold text-[#1A0A5E]">
                   {order.cancellation.type === 'REFUND' ? 'Refund request' : 'Cancellation request'}{' '}
@@ -504,15 +509,17 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
               </div>
             ) : showCancelForm ? (
               <div>
-                <h3 className="text-lg font-bold text-[#1A0A5E]">Request a change</h3>
-                <div className="mt-3 flex gap-2">
-                  {(['CANCEL', 'REFUND'] as const).map((type) => (
+                <h3 className="text-lg font-bold text-[#1A0A5E]">
+                  {reporting ? 'Report a problem' : 'Request a change'}
+                </h3>
+                <div className={reporting ? 'hidden' : 'mt-3 flex gap-2'}>
+                  {requestTypes.map((type) => (
                     <button
                       key={type}
                       type="button"
                       onClick={() => setCancelType(type)}
                       className={`min-h-11 rounded-xl border px-3 text-sm font-bold transition ${
-                        cancelType === type
+                        requestType === type
                           ? 'border-[#1A0A5E] bg-[#1A0A5E] text-white'
                           : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
@@ -525,7 +532,7 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
                   htmlFor="cancel-reason"
                   className="mt-4 block text-xs font-bold uppercase tracking-wide text-slate-600"
                 >
-                  Reason
+                  {reporting ? 'What went wrong?' : 'Reason'}
                 </label>
                 <textarea
                   id="cancel-reason"
@@ -557,9 +564,15 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-lg font-bold text-[#1A0A5E]">Need to change this order?</h3>
+                  <h3 className="text-lg font-bold text-[#1A0A5E]">
+                    {reporting ? 'Something wrong with this order?' : 'Need to change this order?'}
+                  </h3>
                   <p className="mt-1 text-sm text-gray-600">
-                    Ask us to cancel it or request a refund.
+                    {reporting
+                      ? 'Tell us if anything is damaged, missing or not done properly.'
+                      : requestTypes.length > 1
+                        ? 'Ask us to cancel it or request a refund.'
+                        : 'Ask us to cancel it.'}
                   </p>
                 </div>
                 <button
@@ -567,7 +580,11 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
                   onClick={() => setShowCancelForm(true)}
                   className="min-h-11 rounded-xl border border-[#1A0A5E] px-4 text-sm font-bold text-[#1A0A5E] hover:bg-[#1A0A5E]/5"
                 >
-                  Request cancellation or refund
+                  {reporting
+                    ? 'Report a problem'
+                    : requestTypes.length > 1
+                      ? 'Request cancellation or refund'
+                      : 'Request cancellation'}
                 </button>
               </div>
             )}

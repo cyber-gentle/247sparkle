@@ -18,6 +18,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Activity,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -79,6 +80,13 @@ const NAV_GROUPS = [
         label: 'Finance',
         icon: DollarSign,
         href: '/admin/finance',
+        badge: null,
+      },
+      {
+        id: 'admin-nav-insights',
+        label: 'Insights',
+        icon: Activity,
+        href: '/admin/insights',
         badge: null,
       },
       {

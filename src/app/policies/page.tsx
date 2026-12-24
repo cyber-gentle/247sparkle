@@ -81,8 +81,9 @@ export default function PoliciesPage() {
                 </p>
                 <p>
                   You can follow your order on your order page. Cancellation and refund requests are
-                  made from the order page while the order is still active; our team reviews every
-                  request and responds on the order.
+                  made from the order page while the order is still active, and a problem with a
+                  finished order is reported there too; our team reviews every request and responds
+                  on the order.
                 </p>
               </div>
             </div>
@@ -185,9 +186,15 @@ export default function PoliciesPage() {
                 <p>
                   <span className="font-bold text-[#1A0A5E]">Who we share it with.</span> Your order
                   details (name, phone, address and order items) are shared only with the rider and
-                  partner shop assigned to your order so they can fulfil it. Service providers that
-                  run the platform — hosting, database, image storage and transactional email —
-                  process data on our behalf.
+                  partner shop assigned to your order so they can fulfil it. Riders looking for a
+                  job see only the street and town until they accept it. Service providers that run
+                  the platform — hosting, database, image storage and transactional email — process
+                  data on our behalf.
+                </p>
+                <p>
+                  <span className="font-bold text-[#1A0A5E]">Site usage.</span> We count how many
+                  visits reach each booking step, and which pages have errors, to fix problems.
+                  These counts do not record who you are and are not shared with anyone.
                 </p>
                 <p>
                   <span className="font-bold text-[#1A0A5E]">Testimonials.</span> Testimonials

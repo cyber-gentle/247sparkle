@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import prisma from '@/lib/db';
 import { partnerPayoutFromOrder } from '@/lib/commission-rates';
+import { NO_OPEN_REQUEST, OPEN_REQUEST_STATUSES } from '@/lib/cancellations';
 import { createTransferRecipient, initiateTransfer, verifyTransfer } from '@/lib/paystack';
 import { isPaystackNotFound } from '@/lib/paystack-errors';
 import {
@@ -159,6 +160,7 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
       partnerId: true,
       totalAmount: true,
       totalKobo: true,
+      cancellation: { select: { status: true } },
       partner: {
         select: {
           id: true,
@@ -178,6 +180,9 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
   if (order.status !== 'COMPLETED') {
     throw new PayoutError('Only delivered orders can be paid out', 409);
   }
+  if (hasOpenRequest(order.cancellation)) {
+    throw new PayoutError('Payout is on hold until the refund request is settled', 409);
+  }
 
   const amountKobo = partnerPayoutFromOrder(order.totalKobo, order.totalAmount);
   const record = await ensurePartnerPayoutRecord(orderId, actorUserId);
@@ -185,6 +190,9 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
 
   if (record.status === 'PAID') {
     return { state: 'already-paid' as const, record };
+  }
+  if (record.status === 'REJECTED') {
+    throw new PayoutError('This order was refunded and the shop is not paid for it', 409);
   }
   if (record.batchId) {
     throw new PayoutError(
@@ -270,6 +278,42 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
     data: { payoutTransferCode: transfer.transfer_code },
   });
   return { state: 'processing' as const, record: updated };
+}
+
+function hasOpenRequest(request: { status: string } | null | undefined): boolean {
+  return !!request && (OPEN_REQUEST_STATUSES as readonly string[]).includes(request.status);
+}
+
+/**
+ * Record that a shop will not be paid for a refunded order. Refused once the
+ * money has gone, or may be about to: the admin has to know that, not have it
+ * silently left as it was.
+ */
+export async function withholdPartnerPayout(orderId: string, actorUserId: string): Promise<void> {
+  const record = await ensurePartnerPayoutRecord(orderId, actorUserId);
+  if (!record || record.status === 'REJECTED') return;
+  const withheld = await prisma.commission.updateMany({
+    where: { id: record.id, status: 'PENDING', batchId: null, payoutReference: null },
+    data: { status: 'REJECTED', payoutFailureReason: 'Order refunded' },
+  });
+  if (withheld.count === 1) {
+    await prisma.auditLog.create({
+      data: {
+        action: 'PARTNER_PAYOUT_WITHHELD',
+        entityType: 'ORDER',
+        entityId: orderId,
+        userId: actorUserId,
+        changes: JSON.stringify({ amountKobo: record.amountKobo }),
+      },
+    });
+    return;
+  }
+  throw new PayoutError(
+    record.status === 'PAID'
+      ? 'The shop has already been paid for this order. Tick “Pay the shop” to finish the refund, and recover the money from the shop yourself.'
+      : 'The shop’s payout for this order has already been started. Retry or check it on the Finance page first.',
+    409
+  );
 }
 
 /** Flip a payout record to PAID. Only a successful transfer may do this. */
@@ -414,7 +458,7 @@ export async function buildPartnerBatch(partnerId: string, day: Date, actorUserI
       batchId: null,
       // An order with its own transfer under way is settled by that transfer.
       payoutReference: null,
-      order: { status: 'COMPLETED', updatedAt: { lt: dayEnd } },
+      order: { status: 'COMPLETED', updatedAt: { lt: dayEnd }, ...NO_OPEN_REQUEST },
     },
     include: { order: { select: { updatedAt: true } } },
   });
@@ -469,16 +513,19 @@ export async function buildPartnerBatch(partnerId: string, day: Date, actorUserI
 }
 
 /**
- * Take orders that were already paid by their own transfer out of a batch, and
- * return what the batch still owes. Orders could once be paid individually
- * while sitting in a batch, so an old unpaid batch may still include them.
+ * Take out of an unsent batch any order it should not pay for, and return what
+ * it still owes. That is an order already paid by its own transfer (possible in
+ * old batches), or one the customer has since asked to be refunded for.
  */
-async function settleIndividuallyPaidOrders(batch: {
-  id: string;
-  amountKobo: number;
-}): Promise<number> {
-  const rows = await prisma.commission.findMany({ where: { batchId: batch.id } });
-  if (!rows.some((row) => row.status === 'PAID' || row.payoutReference)) return batch.amountKobo;
+async function removeOrdersNotOwed(batch: { id: string; amountKobo: number }): Promise<number> {
+  const rows = await prisma.commission.findMany({
+    where: { batchId: batch.id },
+    include: { order: { select: { cancellation: { select: { status: true } } } } },
+  });
+  const held = rows.filter((row) => hasOpenRequest(row.order?.cancellation)).map((row) => row.id);
+  if (held.length === 0 && !rows.some((row) => row.status === 'PAID' || row.payoutReference)) {
+    return batch.amountKobo;
+  }
 
   for (const row of rows) {
     if (row.status === 'PAID' || !row.payoutReference) continue;
@@ -495,7 +542,7 @@ async function settleIndividuallyPaidOrders(batch: {
 
   return prisma.$transaction(async (tx) => {
     await tx.commission.updateMany({
-      where: { batchId: batch.id, status: 'PAID' },
+      where: { batchId: batch.id, OR: [{ status: 'PAID' }, { id: { in: held } }] },
       data: { batchId: null },
     });
     const owed = await tx.commission.findMany({ where: { batchId: batch.id } });
@@ -546,7 +593,7 @@ export async function sendPartnerBatch(batchId: string, actorUserId?: string | n
     }
   }
 
-  const amountKobo = await settleIndividuallyPaidOrders(batch);
+  const amountKobo = await removeOrdersNotOwed(batch);
   if (amountKobo === 0) return { state: 'already-paid' as const, batch };
 
   const bank = batch.partner;
@@ -720,7 +767,11 @@ export async function runEndOfDayPayouts(
       status: 'PENDING',
       batchId: null,
       payoutReference: null,
-      order: { status: 'COMPLETED', updatedAt: { lt: nextDayStart(batchDate) } },
+      order: {
+        status: 'COMPLETED',
+        updatedAt: { lt: nextDayStart(batchDate) },
+        ...NO_OPEN_REQUEST,
+      },
     },
     select: { partnerId: true },
     distinct: ['partnerId'],

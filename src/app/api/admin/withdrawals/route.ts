@@ -24,6 +24,10 @@ export async function GET(request: NextRequest) {
           select: {
             id: true,
             walletBalanceKobo: true,
+            // Where to send the money. Admins pay withdrawals by bank transfer.
+            bankName: true,
+            accountNumber: true,
+            accountName: true,
             user: {
               select: { fullName: true, email: true, phone: true },
             },
@@ -37,7 +41,10 @@ export async function GET(request: NextRequest) {
     const rank = { PENDING: 0, APPROVED: 1, PAID: 2, REJECTED: 3 } as Record<string, number>;
     withdrawals.sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
 
-    return NextResponse.json({ withdrawals }, { status: 200 });
+    return NextResponse.json(
+      { withdrawals },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (error) {
     console.error('List withdrawals error:', error);
     return NextResponse.json({ error: 'Failed to fetch withdrawals' }, { status: 500 });

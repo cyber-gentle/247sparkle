@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 
@@ -6,7 +7,8 @@ const PAGE_SIZE = 50;
 
 /**
  * GET /api/admin/orders - Get all orders (admin only), paginated.
- * Query params: page (1-based, default 1), status, serviceType
+ * Query params: page (1-based, default 1), status, serviceType, paymentStatus,
+ * q (customer name or email, order number, or service)
  */
 export async function GET(request: NextRequest) {
   const auth = await requireRole(request, ['ADMIN']);
@@ -14,11 +16,26 @@ export async function GET(request: NextRequest) {
 
   try {
     const { searchParams } = request.nextUrl;
-    const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10));
+    const page = Math.max(1, parseInt(searchParams.get('page') ?? '1', 10) || 1);
     const status = searchParams.get('status') ?? undefined;
     const serviceType = searchParams.get('serviceType') ?? undefined;
 
-    const where = {
+    const paymentStatus = searchParams.get('paymentStatus') ?? undefined;
+    // Order numbers are shown as "Order #ABC123": the end of the id.
+    const q = (searchParams.get('q') ?? '').trim().slice(0, 100);
+    const contains = { contains: q, mode: 'insensitive' as const };
+
+    const where: Prisma.OrderWhereInput = {
+      ...(q
+        ? {
+            OR: [
+              { customer: { user: { OR: [{ fullName: contains }, { email: contains }] } } },
+              { id: { ...contains, contains: q.replace(/^(order\s*)?#?\s*/i, '') || q } },
+              { serviceType: { ...contains, contains: q.replace(/\s+/g, '_') } },
+            ],
+          }
+        : {}),
+      ...(paymentStatus ? { paymentStatus } : {}),
       ...(status ? { status } : {}),
       ...(serviceType ? { serviceType } : {}),
     };
@@ -48,6 +65,8 @@ export async function GET(request: NextRequest) {
             },
           },
           certificate: true,
+          // An open refund request puts the shop's payout on hold.
+          cancellation: { select: { status: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * PAGE_SIZE,

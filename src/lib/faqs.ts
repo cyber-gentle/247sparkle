@@ -36,7 +36,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: 'faq-laundry-cost',
         question: 'What does laundry cost?',
         answer:
-          'Laundry is priced per item. Our current price list is published on the Services page, and the price you see when you book is the price you pay — pickup and delivery are included.',
+          'Laundry is priced per item. Our current price list is published on the Services page, and the price you see when you book is the price you pay — pickup and delivery are included. Home pickup is for orders of ₦3,000 or more; there is no minimum if you drop off at a partner shop.',
         link: { label: 'See the live price list', href: '/services#pricing' },
       },
       {
@@ -55,7 +55,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: 'faq-cancel-refund',
         question: 'Can I cancel an order or get a refund?',
         answer:
-          'Yes. You can request a cancellation or refund from your order page while the order is still active. Our team reviews every request. Where a service cannot be rendered, the service fee is refunded within 3–5 working days; pickup and delivery charges are non-refundable where they have already been provided or incurred, and partially completed services are not refunded.',
+          'Yes. You can request a cancellation or refund from your order page while the order is still active, and report a problem there once it is finished. Our team reviews every request. Where a service cannot be rendered, the service fee is refunded within 3–5 working days; pickup and delivery charges are non-refundable where they have already been provided or incurred, and partially completed services are not refunded.',
         link: { label: 'Read the Payment & Refund Terms', href: '/policies#payment-refund' },
       },
     ],
@@ -113,7 +113,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: 'faq-rider',
         question: 'How do I earn as a delivery rider?',
         answer:
-          'Riders earn ₦200 on every completed delivery. Apply with your details, a valid NIN and a live selfie. Once approved, go on duty when it suits you and request withdrawals to your bank from your rider portal.',
+          'Riders earn ₦200 for every completed trip; collecting an order and returning it are two trips. Apply with your details, a valid NIN and a live selfie. Once approved, go on duty when it suits you and request withdrawals to your bank from your rider portal.',
         link: { label: 'Apply as a rider', href: '/rider/signup' },
       },
     ],

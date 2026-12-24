@@ -30,6 +30,9 @@ type Withdrawal = {
   rider: {
     id: string;
     walletBalanceKobo: number;
+    bankName: string | null;
+    accountNumber: string | null;
+    accountName: string | null;
     user: { fullName: string; email: string; phone: string };
   };
 };
@@ -526,6 +529,7 @@ export default function AdminRidersPage() {
                   <tr>
                     <th className="px-5 py-3">Rider</th>
                     <th className="px-5 py-3">Amount</th>
+                    <th className="px-5 py-3">Pay to</th>
                     <th className="px-5 py-3">Requested</th>
                     <th className="px-5 py-3">Status</th>
                     <th className="px-5 py-3">Processed</th>
@@ -544,6 +548,23 @@ export default function AdminRidersPage() {
                       </td>
                       <td className="px-5 py-4 font-semibold text-[#1A0A5E]">
                         ₦{(w.amount ?? 0).toLocaleString()}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">
+                        {w.rider.accountNumber ? (
+                          <>
+                            <p className="font-mono font-semibold text-slate-800">
+                              {w.rider.accountNumber}
+                            </p>
+                            <p className="text-xs">
+                              {w.rider.bankName ?? 'Bank not given'} ·{' '}
+                              {w.rider.accountName ?? 'Name not given'}
+                            </p>
+                          </>
+                        ) : (
+                          <span className="text-xs font-semibold text-red-600">
+                            No bank details. Ask the rider to add them.
+                          </span>
+                        )}
                       </td>
                       <td className="px-5 py-4 text-slate-500">
                         {new Date(w.requestedAt).toLocaleDateString()}

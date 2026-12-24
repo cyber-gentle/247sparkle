@@ -5,6 +5,7 @@ import { hasPricingActiveColumn } from '@/lib/pricing-columns';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { koboToNaira, nairaToKobo } from '@/lib/money';
+import { MIN_HOME_PICKUP_KOBO, MIN_HOME_PICKUP_NAIRA } from '@/lib/commission-rates';
 import { initializePayment } from '@/lib/paystack';
 import { randomUUID } from 'node:crypto';
 import { paymentCallbackUrl } from '@/lib/payment-callback';
@@ -156,6 +157,19 @@ export async function POST(request: NextRequest) {
 
     if (totalKobo <= 0) {
       return NextResponse.json({ error: 'Order total could not be determined' }, { status: 400 });
+    }
+
+    if (
+      validatedData.serviceType === 'LAUNDRY' &&
+      validatedData.pickupOption !== 'PARTNER_DROPOFF' &&
+      totalKobo < MIN_HOME_PICKUP_KOBO
+    ) {
+      return NextResponse.json(
+        {
+          error: `Home pickup needs an order of at least ₦${MIN_HOME_PICKUP_NAIRA.toLocaleString('en-NG')}. Add more items, or choose partner drop-off.`,
+        },
+        { status: 400 }
+      );
     }
 
     // Determine pickup and address values based on service type

@@ -77,6 +77,7 @@ const publicApiRoutes = [
   '/api/testimonials', // public: approved list for the homepage + submissions (admin-moderated)
   '/api/payment/webhook', // Paystack server-to-server; authenticated via HMAC signature in the handler
   '/api/cron', // schedulers (Render cron); the handler checks CRON_SECRET or an admin session
+  '/api/telemetry', // error reports from any page; booking steps need a customer session
   '/api/health', // public liveness probe; exposes no database state
   '/api/readiness', // public readiness probe; returns generic dependency state only
 ];

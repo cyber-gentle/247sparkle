@@ -58,8 +58,11 @@ export async function GET(request: NextRequest) {
 
     const completedOrders = orders.map((order) => {
       const payout = payoutByOrder.get(order.id);
-      const earnedKobo =
-        payout?.amountKobo && payout.amountKobo > 0
+      // Refunded to the customer, so the shop is not paid for it.
+      const refunded = payout?.status === 'REJECTED';
+      const earnedKobo = refunded
+        ? 0
+        : payout?.amountKobo && payout.amountKobo > 0
           ? payout.amountKobo
           : partnerPayoutFromOrder(order.totalKobo, order.totalAmount);
 
@@ -69,9 +72,9 @@ export async function GET(request: NextRequest) {
         customerName: order.customer?.user.fullName ?? 'Customer',
         completedAt: order.updatedAt,
         earnedKobo,
-        paymentStatus: payout?.status === 'PAID' ? 'PAID' : 'AWAITING',
+        paymentStatus: refunded ? 'REFUNDED' : payout?.status === 'PAID' ? 'PAID' : 'AWAITING',
         paidAt: payout?.paidAt ?? null,
-        payoutFailed: Boolean(payout?.payoutFailureReason),
+        payoutFailed: !refunded && Boolean(payout?.payoutFailureReason),
       };
     });
 

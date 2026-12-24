@@ -1,3 +1,4 @@
+import type { Instrumentation } from 'next';
 import { installStructuredConsoleBridge, logger } from '@/lib/logger';
 
 declare global {
@@ -10,7 +11,8 @@ export async function register() {
     globalThis.__sparkleOperationsHooksInstalled = true;
 
     if (process.env.NODE_ENV === 'production' || process.env.STRUCTURED_LOGGING === 'true') {
-      installStructuredConsoleBridge();
+      const { recordError } = await import('@/lib/telemetry');
+      installStructuredConsoleBridge((label) => void recordError('SERVER_ERROR', label));
     }
 
     process.on('unhandledRejection', (reason) => {
@@ -27,3 +29,10 @@ export async function register() {
     });
   }
 }
+
+/** Errors no route handled. The rest are reported through the console bridge. */
+export const onRequestError: Instrumentation.onRequestError = async (_error, request) => {
+  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  const { pathPattern, recordError } = await import('@/lib/telemetry');
+  await recordError('SERVER_ERROR', `${request.method} ${pathPattern(request.path)}`);
+};

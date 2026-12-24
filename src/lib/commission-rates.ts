@@ -1,8 +1,8 @@
 /**
  * Commission and revenue-share rates — single source of truth.
  *
- * Rider commission: a flat fee credited to the rider's wallet on delivery
- * completion. Expressed in kobo (₦1 = 100 kobo).
+ * Rider commission: a flat fee per trip, credited to the rider's wallet when the
+ * trip ends. Collecting an order and returning it are two trips. Expressed in kobo (₦1 = 100 kobo).
  *
  * Partner share: the fraction of the order total that belongs to the
  * partner. 247Sparkle keeps the remainder as its platform margin.
@@ -10,9 +10,16 @@
 
 import { koboToNaira } from '@/lib/money';
 
-/** Rider earns a flat ₦200 per completed delivery. */
+/** Rider earns a flat ₦200 per completed trip. */
 export const RIDER_COMMISSION_KOBO = 20_000; // ₦200
 export const RIDER_TASK_FEE_NAIRA = koboToNaira(RIDER_COMMISSION_KOBO); // ₦200
+
+/**
+ * Smallest laundry order we collect from home. Below this, rider fees for the
+ * two trips use up our share. Drop-off orders have no rider and no minimum.
+ */
+export const MIN_HOME_PICKUP_KOBO = 300_000; // ₦3,000
+export const MIN_HOME_PICKUP_NAIRA = koboToNaira(MIN_HOME_PICKUP_KOBO);
 
 /** Partner keeps this fraction of the order total (1.0 = 100%). */
 export const PARTNER_REVENUE_SHARE = 0.85;

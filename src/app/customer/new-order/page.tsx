@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -20,6 +20,10 @@ import {
 import { toast } from 'sonner';
 import AddressAutocomplete from '@/components/AddressAutocomplete';
 import { isWhiteGroupItem, laundryPickupSchema } from '@/lib/laundry-order';
+import { MIN_HOME_PICKUP_NAIRA } from '@/lib/commission-rates';
+import { describeBooking } from '@/lib/booking-schedule';
+import { reportCheckoutStep } from '@/lib/report-event';
+import type { CheckoutStep } from '@/lib/telemetry';
 
 // Zod schemas for each step
 const step1Schema = z.object({
@@ -82,6 +86,17 @@ export default function CustomerNewOrderPage() {
     scheduledTime: '09:00',
     totalPrice: 0,
   });
+
+  // Each step is counted once per visit, however often they go back and forth.
+  const counted = useRef(new Set<CheckoutStep>());
+  const countStep = (step: CheckoutStep) => {
+    if (counted.current.has(step)) return;
+    counted.current.add(step);
+    reportCheckoutStep(step);
+  };
+  useEffect(() => {
+    countStep('STARTED');
+  }, []);
 
   // Fetch saved addresses on mount so the address can be prefilled in one tap.
   useEffect(() => {
@@ -154,6 +169,7 @@ export default function CustomerNewOrderPage() {
       items: selectedItemsArray,
       totalPrice: total,
     }));
+    countStep('DETAILS');
     setCurrentStep(3);
   };
 
@@ -174,6 +190,7 @@ export default function CustomerNewOrderPage() {
       pickupOption: 'ON_SITE',
       totalPrice: price,
     }));
+    countStep('DETAILS');
     setCurrentStep(3);
   };
 
@@ -182,7 +199,13 @@ export default function CustomerNewOrderPage() {
     resolver: zodResolver(laundryPickupSchema),
   });
 
+  const belowPickupMinimum = orderSummary.totalPrice < MIN_HOME_PICKUP_NAIRA;
+
   const onLaundryPickupSubmit = (data: LaundryPickupData) => {
+    if (data.pickupOption === 'HOME_PICKUP' && belowPickupMinimum) {
+      toast.error('Add more items for home pickup, or choose partner drop-off.');
+      return;
+    }
     setOrderSummary((prev) => ({
       ...prev,
       pickupOption: data.pickupOption,
@@ -215,8 +238,9 @@ export default function CustomerNewOrderPage() {
     setOrderSummary((prev) => ({
       ...prev,
       address: data.address,
-      deliveryDate: data.desiredDeliveryDate || '',
+      deliveryDate: prev.pickupOption === 'PARTNER_DROPOFF' ? data.desiredDeliveryDate || '' : '',
     }));
+    countStep('REVIEW');
     setCurrentStep(5);
   };
 
@@ -236,11 +260,13 @@ export default function CustomerNewOrderPage() {
       scheduledTime: data.serviceTime,
       pickupOption: 'ON_SITE',
     }));
+    countStep('REVIEW');
     setCurrentStep(4);
   };
 
   // Final Order Submission
   const submitOrder = async () => {
+    countStep('PAY_PRESSED');
     setIsLoading(true);
     try {
       const isFumigation = orderSummary.serviceType === 'FUMIGATION';
@@ -310,6 +336,19 @@ export default function CustomerNewOrderPage() {
   };
 
   const isFumigation = orderSummary.serviceType === 'FUMIGATION';
+  const booking = describeBooking({
+    serviceType: orderSummary.serviceType,
+    pickupOption: orderSummary.pickupOption,
+    scheduledDate:
+      orderSummary.pickupOption === 'HOME_PICKUP'
+        ? orderSummary.pickupDate
+        : orderSummary.deliveryDate,
+    scheduledTime: isFumigation
+      ? orderSummary.scheduledTime
+      : orderSummary.pickupOption === 'HOME_PICKUP'
+        ? orderSummary.pickupTime
+        : null,
+  });
   const totalSteps = isFumigation ? 4 : 5;
 
   const stepLabels = isFumigation
@@ -644,7 +683,15 @@ export default function CustomerNewOrderPage() {
                 </div>
               )}
 
-              {laundryPickupForm.watch('pickupOption') === 'HOME_PICKUP' && (
+              {belowPickupMinimum && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  Home pickup is for orders of ₦{MIN_HOME_PICKUP_NAIRA.toLocaleString()} or more.
+                  Yours is ₦{orderSummary.totalPrice.toLocaleString()}. Go back to add items, or
+                  choose partner drop-off, which has no minimum.
+                </p>
+              )}
+
+              {laundryPickupForm.watch('pickupOption') === 'HOME_PICKUP' && !belowPickupMinimum && (
                 <div className="space-y-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
                   {savedAddresses.length > 0 && (
                     <div>
@@ -885,25 +932,25 @@ export default function CustomerNewOrderPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5 flex items-center gap-1">
-                  <Calendar size={14} className="text-[#1A0A5E]" />
-                  {orderSummary.pickupOption === 'PARTNER_DROPOFF'
-                    ? 'Preferred Collection Date'
-                    : 'Preferred Delivery Date (optional)'}
-                </label>
-                <input
-                  {...laundryDeliveryForm.register('desiredDeliveryDate')}
-                  type="date"
-                  min={new Date().toISOString().split('T')[0]}
-                  className="w-full p-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:outline-none text-sm"
-                />
-                {laundryDeliveryForm.formState.errors.desiredDeliveryDate && (
-                  <p className="text-red-600 text-xs mt-1">
-                    {laundryDeliveryForm.formState.errors.desiredDeliveryDate.message}
-                  </p>
-                )}
-              </div>
+              {orderSummary.pickupOption === 'PARTNER_DROPOFF' && (
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5 flex items-center gap-1">
+                    <Calendar size={14} className="text-[#1A0A5E]" />
+                    Preferred Collection Date
+                  </label>
+                  <input
+                    {...laundryDeliveryForm.register('desiredDeliveryDate')}
+                    type="date"
+                    min={new Date().toISOString().split('T')[0]}
+                    className="w-full p-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-[#1A0A5E] focus:outline-none text-sm"
+                  />
+                  {laundryDeliveryForm.formState.errors.desiredDeliveryDate && (
+                    <p className="text-red-600 text-xs mt-1">
+                      {laundryDeliveryForm.formState.errors.desiredDeliveryDate.message}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="flex gap-4 mt-6">
                 <button
@@ -953,13 +1000,9 @@ export default function CustomerNewOrderPage() {
                     <span className="text-slate-500">Property Type:</span>
                     <span className="font-bold text-slate-800">{orderSummary.propertyType}</span>
                   </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">Scheduled Date:</span>
-                    <span className="font-bold text-slate-800">{orderSummary.deliveryDate}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-500">Scheduled Time:</span>
-                    <span className="font-bold text-slate-800">{orderSummary.scheduledTime}</span>
+                  <div className="flex justify-between gap-4 text-sm">
+                    <span className="text-slate-500">Visit:</span>
+                    <span className="text-right font-bold text-slate-800">{booking?.when}</span>
                   </div>
                   <div className="flex justify-between text-sm">
                     <span className="text-slate-500">Certificate:</span>
@@ -974,14 +1017,14 @@ export default function CustomerNewOrderPage() {
                     <span className="text-slate-500">Pickup:</span>
                     <span className="font-bold text-slate-800 text-right">
                       {orderSummary.pickupOption === 'HOME_PICKUP'
-                        ? `Home pickup${orderSummary.pickupDate ? ` — ${orderSummary.pickupDate}` : ''}${orderSummary.pickupTime ? ` (${orderSummary.pickupTime})` : ''}`
+                        ? `Home pickup — ${booking?.when ?? ''}`
                         : 'Partner drop-off'}
                     </span>
                   </div>
-                  {orderSummary.deliveryDate && (
+                  {booking?.label === 'Wanted back' && (
                     <div className="flex justify-between text-sm">
-                      <span className="text-slate-500">Preferred return by:</span>
-                      <span className="font-bold text-slate-800">{orderSummary.deliveryDate}</span>
+                      <span className="text-slate-500">Wanted back:</span>
+                      <span className="font-bold text-slate-800">{booking.when}</span>
                     </div>
                   )}
                   <div className="flex justify-between text-sm">

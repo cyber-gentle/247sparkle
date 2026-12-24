@@ -66,8 +66,30 @@ Prisma schema ships a `SELECT` for it wherever an `include` touches that
 model.** With `prisma db push`-style code deploys, a schema-only merge is
 already a schema-dependent deploy.
 
+## Turning on automatic migrations
+
+`render.yaml` used `releaseCommand`, which Render does not support, so the
+migration script never ran. It now uses `preDeployCommand`, which needs a paid
+instance. The first time it runs, it stops the release and asks which migrations
+the database already contains, because there is no history to read. To answer:
+
+1. Take a database backup in Supabase.
+2. Find the newest migration already in the database by checking for what each
+   one adds, newest first. This lists the differences from the code:
+   `npx prisma migrate diff --from-url "$DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --script`
+   An empty result means every schema change is in. Migrations that only change
+   data do not show up there, so check those by hand:
+   `20261209_quotation_status_uppercase`, `20261215_dropoff_inflight_rider_orders`
+   and `20261216_clear_rider_locations`. All three are safe to run again.
+3. Set `MIGRATE_BASELINE_THROUGH` in Render to that migration's name and deploy.
+   Every migration up to it is recorded as applied, and later ones are run.
+4. Remove the variable once the release succeeds.
+
+If one in the middle is missing, apply it by hand first. The variable can only
+describe an unbroken run from the beginning.
+
 ## Open item
 
-Confirm on the Render dashboard whether a **Release Command** exists on the
+Confirm on the Render dashboard whether a **Pre-Deploy Command** exists on the
 live service. If the service cannot be opened at all (suspended free instance),
 that is a separate blocker: no deploys, no env changes, no release command.

@@ -81,7 +81,19 @@ export const logger = {
   },
 };
 
-export function installStructuredConsoleBridge() {
+/**
+ * What a legacy `console.error('Create order error:', error)` was about: our own
+ * label plus the kind of error. The message is left out because it can quote
+ * customer data.
+ */
+function errorLabel([message, detail]: unknown[]): string {
+  const text = typeof message === 'string' ? message.replace(/:\s*$/, '') : 'Unlabelled error';
+  if (!(detail instanceof Error)) return text;
+  const code = (detail as { code?: unknown }).code;
+  return `${text} (${detail.name}${typeof code === 'string' ? ` ${code}` : ''})`;
+}
+
+export function installStructuredConsoleBridge(onError?: (label: string) => void) {
   if (consoleBridgeInstalled) return;
   consoleBridgeInstalled = true;
 
@@ -98,5 +110,8 @@ export function installStructuredConsoleBridge() {
   // eslint-disable-next-line no-console -- production instrumentation intentionally bridges legacy logs.
   console.log = (...args: unknown[]) => bridge('info', args);
   console.warn = (...args: unknown[]) => bridge('warn', args);
-  console.error = (...args: unknown[]) => bridge('error', args);
+  console.error = (...args: unknown[]) => {
+    bridge('error', args);
+    onError?.(errorLabel(args));
+  };
 }

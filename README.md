@@ -7,7 +7,7 @@
 ## Features
 
 - **Customer Portal**: Multi-step laundry & dry cleaning booking, fumigation scheduling with instant price quotes, landmark-based address selector, secure Paystack checkout, live order tracking, and downloadable PDF fumigation certificates.
-- **Rider Hub**: Real-time delivery dispatch feed, one-click job claiming, GPS route coordination, status updates, and earnings withdrawal management.
+- **Rider Hub**: Real-time delivery dispatch feed, one-click job claiming, status updates, and earnings withdrawal management.
 - **Partner Portal**: Laundry partner dashboard, order dispatch workflow, workload status management, shop hours configuration, and opt-in Two-Factor Authentication (2FA).
 - **Admin Portal**: Executive KPI dashboards, real-time order progression monitoring, customer management, rider & partner approvals, pricing configurations, and audit logging.
 - **Security & Integrity**: Role-isolated HttpOnly JWT sessions, TOTP-based Two-Factor Authentication, constant-time webhook signatures, and integer-kobo financial ledgering.

@@ -74,6 +74,7 @@ export async function confirmOrderPayment(
         return {
           alreadyProcessed: true,
           duplicatePayment: false,
+          paidAfterCancel: false,
           order: await tx.order.findUnique({
             where: { id: order.id },
             include: { items: true, customer: true },
@@ -91,7 +92,7 @@ export async function confirmOrderPayment(
       });
 
       const settled = await tx.order.updateMany({
-        where: { id: order.id, paymentStatus: { not: 'PAID' } },
+        where: { id: order.id, paymentStatus: { not: 'PAID' }, status: { not: 'CANCELLED' } },
         data: {
           paymentStatus: 'PAID',
           // The attempt that was actually paid, which after a retry may not be
@@ -102,9 +103,31 @@ export async function confirmOrderPayment(
         },
       });
 
+      // Paid on a checkout left open after the order was cancelled. Record the
+      // money but keep the order cancelled: the customer is owed a refund.
+      const paidAfterCancel =
+        settled.count === 0 &&
+        (
+          await tx.order.updateMany({
+            where: { id: order.id, paymentStatus: { not: 'PAID' }, status: 'CANCELLED' },
+            data: {
+              paymentStatus: 'PAID',
+              paystackReference: input.reference,
+              paymentConfirmedAt: new Date(),
+            },
+          })
+        ).count === 1;
+      if (paidAfterCancel) {
+        // Puts it back in the admin's list of refunds to send.
+        await tx.cancellationRequest.updateMany({
+          where: { orderId: order.id },
+          data: { status: 'APPROVED' },
+        });
+      }
+
       // A new payment for an order that was already paid: the customer has been
       // charged twice and is owed one of them back.
-      const duplicatePayment = settled.count === 0;
+      const duplicatePayment = settled.count === 0 && !paidAfterCancel;
 
       await tx.auditLog.create({
         data: {
@@ -116,8 +139,9 @@ export async function confirmOrderPayment(
       });
 
       return {
-        alreadyProcessed: duplicatePayment,
+        alreadyProcessed: duplicatePayment || paidAfterCancel,
         duplicatePayment,
+        paidAfterCancel,
         order: await tx.order.findUnique({
           where: { id: order.id },
           include: { items: true, customer: true },
@@ -140,6 +164,9 @@ export async function confirmOrderPayment(
     if (outcome.duplicatePayment) {
       void raiseAdminAttention(order.id, 'DUPLICATE_PAYMENT');
     }
+    if (outcome.paidAfterCancel) {
+      void raiseAdminAttention(order.id, 'PAID_AFTER_CANCEL');
+    }
 
     return { ok: true, alreadyProcessed: outcome.alreadyProcessed, order: outcome.order };
   } catch (error) {
@@ -152,6 +179,81 @@ export async function confirmOrderPayment(
     }
     throw error;
   }
+}
+
+/**
+ * Cancel an order nobody has paid for. Returns false when a payment arrived in
+ * the meantime, in which case it has to be cancelled as a paid order.
+ */
+export async function cancelUnpaidOrder(orderId: string, actorUserId: string): Promise<boolean> {
+  return prisma.$transaction(async (tx: DatabaseTransaction) => {
+    const cancelled = await tx.order.updateMany({
+      where: { id: orderId, status: 'PENDING', paymentStatus: { not: 'PAID' } },
+      data: { status: 'CANCELLED' },
+    });
+    if (cancelled.count !== 1) return false;
+    await tx.auditLog.create({
+      data: {
+        action: 'ORDER_STATUS_CHANGED',
+        entityType: 'ORDER',
+        entityId: orderId,
+        userId: actorUserId,
+        changes: JSON.stringify({ from: 'PENDING', to: 'CANCELLED' }),
+      },
+    });
+    return true;
+  });
+}
+
+/**
+ * Take a rider off a leg they accepted but are not carrying out. A pickup goes
+ * back to the open list; a return delivery waits for the next rider. They are
+ * not offered the leg again and are not paid for it, but a pickup they already
+ * finished on the same order stays paid.
+ *
+ * Refused while they are taking the items to a shop: someone has to hand those
+ * over first.
+ */
+export async function releaseRider({
+  orderId,
+  riderId,
+  actorUserId,
+}: {
+  orderId: string;
+  riderId: string;
+  actorUserId: string;
+}): Promise<boolean> {
+  return prisma.$transaction(async (tx: DatabaseTransaction) => {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      select: { status: true, declinedRiderIds: true },
+    });
+    if (!order || !['RIDER_ASSIGNED', 'OUT_FOR_DELIVERY'].includes(order.status)) return false;
+
+    const released = await tx.order.updateMany({
+      where: { id: orderId, riderId, status: order.status },
+      data: {
+        riderId: null,
+        riderAcceptedAt: null,
+        riderResponseDueAt: null,
+        declinedRiderIds: { set: [...new Set([...order.declinedRiderIds, riderId])] },
+        ...(order.status === 'RIDER_ASSIGNED' ? { status: 'PAID_UNASSIGNED' } : {}),
+      },
+    });
+    if (released.count !== 1) return false;
+
+    await tx.commission.deleteMany({ where: { orderId, riderId, walletCreditedAt: null } });
+    await tx.auditLog.create({
+      data: {
+        action: 'RIDER_RELEASED',
+        entityType: 'ORDER',
+        entityId: orderId,
+        userId: actorUserId,
+        changes: JSON.stringify({ riderId, from: order.status }),
+      },
+    });
+    return true;
+  });
 }
 
 /**
@@ -333,14 +435,17 @@ export async function recordRiderAcceptance(
 }
 
 /**
- * Add a rider's commission for this order to their wallet, once.
+ * Pay a rider for the leg they have just finished.
  *
- * Each rider is paid for the leg they ran: the pickup rider when the items
- * reach the shop, the delivery rider when the order is completed. The credit
- * marker makes it safe to call from either leg, and means a rider who ran both
- * legs is still paid once for the order (as before), not twice.
+ * The pickup is paid when the items reach the shop and the return when the
+ * order is completed. A rider has one commission row per order, so when the same
+ * rider runs both legs the second fee is added to the row the first one made.
+ *
+ * Call this only after winning the guarded status change that ends the leg:
+ * each of those can succeed once per order, which is what stops a leg being
+ * paid twice.
  */
-async function creditRiderOnce(
+async function creditRiderForLeg(
   tx: DatabaseTransaction,
   {
     orderId,
@@ -348,13 +453,15 @@ async function creditRiderOnce(
     actorUserId,
   }: { orderId: string; riderId: string; actorUserId: string | null }
 ) {
-  // Prefer the amount recorded at acceptance; fall back to the flat fee for an
-  // order assigned outside the normal path.
   const existing = await tx.commission.findUnique({
     where: { orderId_riderId: { orderId, riderId } },
     select: { amountKobo: true, walletCreditedAt: true },
   });
-  const commissionKobo = existing?.amountKobo ?? RIDER_COMMISSION_KOBO;
+  // Already credited means this is the same rider's second leg.
+  const secondLeg = !!existing?.walletCreditedAt;
+  // Prefer the amount recorded at acceptance. A second leg is the flat fee: its
+  // row holds the total so far. So is an order assigned outside the normal path.
+  const commissionKobo = existing && !secondLeg ? existing.amountKobo : RIDER_COMMISSION_KOBO;
 
   if (!existing) {
     await tx.commission.create({
@@ -367,8 +474,15 @@ async function creditRiderOnce(
         walletCreditedAt: new Date(),
       },
     });
+  } else if (secondLeg) {
+    await tx.commission.update({
+      where: { orderId_riderId: { orderId, riderId } },
+      data: {
+        amountKobo: { increment: commissionKobo },
+        amount: { increment: koboToNaira(commissionKobo) },
+      },
+    });
   } else {
-    // Compare-and-set: of two racing callers only one sees count 1.
     const claimed = await tx.commission.updateMany({
       where: { orderId, riderId, walletCreditedAt: null },
       data: { walletCreditedAt: new Date() },
@@ -454,9 +568,14 @@ export async function transitionPaidOrder({
     // IN_CLEANING -> OUT_FOR_DELIVERY is partner-handled and requires no rider.
     // A drop-off order has no rider at all: the shop receives the items and
     // hands them back, so those two steps need a shop instead.
+    // Cancelling needs neither: it is often because nobody was found.
+    const cancelling = nextStatus === 'CANCELLED';
     const dropoffShopStep =
-      isDropoff && (currentStatus === 'PAID_UNASSIGNED' || currentStatus === 'OUT_FOR_DELIVERY');
-    const requiresRider = isLaundry && currentStatus !== 'IN_CLEANING' && !dropoffShopStep;
+      !cancelling &&
+      isDropoff &&
+      (currentStatus === 'PAID_UNASSIGNED' || currentStatus === 'OUT_FOR_DELIVERY');
+    const requiresRider =
+      isLaundry && !cancelling && currentStatus !== 'IN_CLEANING' && !dropoffShopStep;
     const enteringCleaning = nextStatus === 'IN_CLEANING';
     const shopId = (expectedPartnerId === undefined ? order?.partnerId : expectedPartnerId) ?? null;
 
@@ -510,7 +629,7 @@ export async function transitionPaidOrder({
     // them now: the return trip may well be someone else's, and they must not
     // lose their fee for that.
     if (isLaundry && nextStatus === 'IN_CLEANING' && order?.riderId) {
-      await creditRiderOnce(tx, { orderId, riderId: order.riderId, actorUserId });
+      await creditRiderForLeg(tx, { orderId, riderId: order.riderId, actorUserId });
     }
 
     await tx.auditLog.create({
@@ -571,7 +690,7 @@ export async function transitionPaidOrder({
 
       const riderId = completedOrder?.riderId;
       if (riderId) {
-        await creditRiderOnce(tx, { orderId, riderId, actorUserId });
+        await creditRiderForLeg(tx, { orderId, riderId, actorUserId });
       }
 
       // Partner payout ledger: the earning exists from completion, but stays

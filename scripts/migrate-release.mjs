@@ -1,73 +1,73 @@
 #!/usr/bin/env node
 /**
- * Release-time migration step.
+ * Release-time migration step: runs before new code goes live, and stops the
+ * release if the database cannot be brought up to date.
  *
- * `prisma migrate deploy` alone is not safe here. This database was provisioned
- * before Prisma migrations were in use, so its tables exist but there is no
- * `_prisma_migrations` bookkeeping table. In that state `migrate deploy` sees a
- * non-empty schema and refuses with P3005, which would fail the release and take
- * the site down.
+ * The production database was built before Prisma migrations were in use, so it
+ * has our tables but no record of which migrations it already contains. Prisma
+ * refuses to touch a database like that. Someone has to say, once, which
+ * migrations are already in it:
  *
- * So: if the schema already has our tables but Prisma has no record of applying
- * anything, first record the migrations that are genuinely already reflected in
- * the database (`prisma migrate resolve --applied`), then run the real deploy.
- * On a database Prisma does manage, this is a no-op and deploy runs normally.
+ *   MIGRATE_BASELINE_THROUGH=<name of the newest migration already applied>
+ *
+ * Everything up to and including that one is recorded as applied, and the rest
+ * are run normally. This script never guesses: recording a migration that was
+ * not applied hides a missing column until a page that needs it breaks.
  */
 import { execFileSync } from 'node:child_process';
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
+import { PrismaClient } from '@prisma/client';
 
 const MIGRATIONS_DIR = path.join(process.cwd(), 'prisma', 'migrations');
 
-function run(cmd, args, { allowFailure = false } = {}) {
+const prismaCli = (...args) => execFileSync('npx', ['prisma', ...args], { stdio: 'inherit' });
+
+async function databaseState() {
+  const db = new PrismaClient();
   try {
-    const out = execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    return { ok: true, out };
-  } catch (error) {
-    if (!allowFailure) throw error;
-    return { ok: false, out: `${error.stdout ?? ''}${error.stderr ?? ''}` };
+    const [row] = await db.$queryRaw`
+      SELECT to_regclass('_prisma_migrations') IS NOT NULL AS "hasHistory",
+             to_regclass('users') IS NOT NULL AS "hasTables"`;
+    const history = row.hasHistory
+      ? await db.$queryRaw`SELECT migration_name AS name FROM "_prisma_migrations"`
+      : [];
+    return { recorded: new Set(history.map(({ name }) => name)), hasTables: row.hasTables };
+  } finally {
+    await db.$disconnect();
   }
 }
 
-function migrationNames() {
-  if (!existsSync(MIGRATIONS_DIR)) return [];
-  return readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
+async function main() {
+  const names = readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
-}
 
-function main() {
-  const names = migrationNames();
-  if (names.length === 0) {
-    console.log('[migrate] no migrations found; nothing to do');
-    return;
-  }
-
-  // `migrate status` exits non-zero when there are unapplied migrations, which
-  // is the normal case on a release. We only care about, and only tolerate, the
-  // failure that means "Prisma has never touched this database".
-  const status = run('npx', ['prisma', 'migrate', 'status'], { allowFailure: true });
-  const output = status.out;
-  const prismaNeverInitialised = /P3005|not empty|migration.*not found|No migration found/i.test(
-    output
-  );
-
-  if (!status.ok && prismaNeverInitialised) {
-    console.log('[migrate] database predates Prisma migrations; baselining');
-    for (const name of names) {
-      const resolved = run('npx', ['prisma', 'migrate', 'resolve', '--applied', name], {
-        allowFailure: true,
-      });
-      console.log(
-        `[migrate] baseline ${name}: ${resolved.ok ? 'recorded' : 'skipped (already recorded or not applicable)'}`
+  const { recorded, hasTables } = await databaseState();
+  const through = process.env.MIGRATE_BASELINE_THROUGH?.trim();
+  // With the variable still set, a run that was interrupted part way carries on.
+  if (hasTables && (recorded.size === 0 || through)) {
+    if (!through || !names.includes(through)) {
+      throw new Error(
+        `${through ? `"${through}" is not a migration.` : 'This database has no migration history.'} ` +
+          'Set MIGRATE_BASELINE_THROUGH to the newest migration it already contains. ' +
+          'See docs/DEPLOY-AND-MIGRATIONS.md.'
       );
+    }
+    for (const name of names.slice(0, names.indexOf(through) + 1)) {
+      if (recorded.has(name)) continue;
+      console.log(`[migrate] recording ${name} as already applied`);
+      prismaCli('migrate', 'resolve', '--applied', name);
     }
   }
 
   console.log('[migrate] applying pending migrations');
-  execFileSync('npx', ['prisma', 'migrate', 'deploy'], { stdio: 'inherit' });
+  prismaCli('migrate', 'deploy');
   console.log('[migrate] done');
 }
 
-main();
+main().catch((error) => {
+  console.error(`[migrate] release stopped: ${error.message}`);
+  process.exit(1);
+});

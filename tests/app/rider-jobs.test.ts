@@ -98,6 +98,7 @@ describe('GET /api/riders/jobs (rider dashboard payload)', () => {
         : [
             {
               id: 'order-mine',
+              riderAcceptedAt: NOW,
               status: 'OUT_FOR_DELIVERY',
               serviceType: 'LAUNDRY',
               totalAmount: 8000,
@@ -131,6 +132,9 @@ describe('GET /api/riders/jobs (rider dashboard payload)', () => {
     expect(data.jobs[0].orderNumber).toBe('Order #ILABLE');
     expect(data.jobs[0].taskFee).toBe(200);
     expect(data.jobs[0]).not.toHaveProperty('totalAmount');
+    // Browsing riders see the street, not the door or who lives there.
+    expect(data.jobs[0].pickupAddress).toBe('Upu Road, Otukpo');
+    expect(JSON.stringify(data.jobs)).not.toMatch(/Ada|09012345678|ada@test/);
     expect(data.assignedJobs).toHaveLength(1);
     expect(data.assignedJobs[0].customer).toEqual({ name: 'Tunde Afolayan', phone: '08034567890' });
     expect(data.assignedJobs[0].taskFee).toBe(200);

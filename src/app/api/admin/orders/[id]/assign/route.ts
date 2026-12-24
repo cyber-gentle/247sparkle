@@ -3,7 +3,8 @@ import { z } from 'zod';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
-import { assignRiderToPaidOrder } from '@/lib/order-integrity';
+import { assignRiderToPaidOrder, releaseRider } from '@/lib/order-integrity';
+import { tellRiderReleased } from '@/lib/rider-routing';
 import { isDropoffOrder } from '@/lib/dropoff';
 
 const assignRiderSchema = z.object({
@@ -144,5 +145,52 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     return NextResponse.json({ error: 'Failed to assign rider' }, { status: 500 });
+  }
+}
+
+/**
+ * DELETE /api/admin/orders/[id]/assign - take the rider off an order (admin
+ * only), for a rider who accepted and is not coming. The order can then be
+ * offered to someone else.
+ */
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const limited = await rateLimitRequest(request, 'admin-mutation', RATE_LIMIT_POLICIES.mutation);
+  if (limited) return limited;
+
+  const auth = await requireRole(request, ['ADMIN']);
+  if (!auth.ok) return auth.response;
+
+  try {
+    const { id } = await params;
+    const order = await prisma.order.findUnique({ where: { id }, select: { riderId: true } });
+    if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    if (!order.riderId) {
+      return NextResponse.json({ error: 'This order has no rider' }, { status: 409 });
+    }
+
+    const released = await releaseRider({
+      orderId: id,
+      riderId: order.riderId,
+      actorUserId: auth.session.userId,
+    });
+    if (!released) {
+      return NextResponse.json(
+        {
+          error:
+            'A rider can only be removed before the pickup, or while an order is waiting to be delivered',
+        },
+        { status: 409 }
+      );
+    }
+
+    // They may be on their way.
+    void tellRiderReleased(order.riderId, id).catch(() => undefined);
+    return NextResponse.json({ message: 'Rider removed. You can now assign someone else.' });
+  } catch (error) {
+    console.error('Admin release rider error:', error);
+    return NextResponse.json({ error: 'Failed to remove rider' }, { status: 500 });
   }
 }

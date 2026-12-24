@@ -19,7 +19,8 @@ export type AdminAttentionReason =
   | 'NO_PARTNER_FOR_DROPOFF'
   | 'NO_RIDER_FOR_RETURN'
   | 'NO_RIDER_FOR_PICKUP'
-  | 'DUPLICATE_PAYMENT';
+  | 'DUPLICATE_PAYMENT'
+  | 'PAID_AFTER_CANCEL';
 
 const ALERT_ACTION = 'ADMIN_ATTENTION_ALERT';
 
@@ -45,6 +46,11 @@ const COPY: Record<AdminAttentionReason, { subject: string; body: string; action
     subject: 'was paid for twice',
     body: 'A second successful payment arrived for an order that was already paid.',
     action: 'Find both payments in the Paystack dashboard and refund the extra one.',
+  },
+  PAID_AFTER_CANCEL: {
+    subject: 'was paid for after it was cancelled',
+    body: 'The customer completed payment for an order that had already been cancelled. The order stays cancelled.',
+    action: 'Refund the payment in the Paystack dashboard, then mark it refunded.',
   },
   NO_RIDER_FOR_RETURN: {
     subject: 'needs a rider for delivery',
