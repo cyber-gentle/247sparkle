@@ -80,6 +80,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
+    if (action === 'DECLINE' && order.status === 'IN_CLEANING') {
+      return NextResponse.json(
+        { error: 'The items are already at your shop — contact support to reassign this order' },
+        { status: 409 }
+      );
+    }
+
     if (action === 'ACCEPT') {
       const updated = await prisma.order.updateMany({
         where: { id, partnerId: partner.id, partnerAcceptedAt: null, partnerRejectedAt: null },
@@ -105,7 +112,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     // DECLINE: only the unanswered routing can be declined.
     const declineReason = (reason ?? '').slice(0, DECLINE_REASON_MAX);
     const declined = await prisma.order.updateMany({
-      where: { id, partnerId: partner.id, partnerAcceptedAt: null },
+      where: {
+        id,
+        partnerId: partner.id,
+        partnerAcceptedAt: null,
+        status: { not: 'IN_CLEANING' },
+      },
       data: {
         partnerId: null,
         partnerRejectedAt: new Date(),

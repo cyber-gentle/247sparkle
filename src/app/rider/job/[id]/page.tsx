@@ -193,13 +193,14 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
       const response = await fetch(`/api/orders/${params.id}/status`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status: newStatus, partnerId: order?.partner?.id }),
       });
 
       const result = await response.json();
 
       if (!response.ok) {
         toast.error(result.error || 'Failed to update status');
+        if (result.code === 'PARTNER_CHANGED') fetchOrder();
         return;
       }
 

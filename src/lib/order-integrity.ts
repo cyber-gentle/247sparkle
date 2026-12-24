@@ -400,11 +400,14 @@ export async function transitionPaidOrder({
   currentStatus,
   nextStatus,
   actorUserId,
+  partnerId: expectedPartnerId,
 }: {
   orderId: string;
   currentStatus: string;
   nextStatus: OrderStatus;
   actorUserId: string;
+  /** The shop the caller saw on the order. A handover fails if it has changed. */
+  partnerId?: string | null;
 }) {
   assertOrderTransition(currentStatus, nextStatus);
 
@@ -422,7 +425,13 @@ export async function transitionPaidOrder({
     // regardless of what the caller validated.
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { serviceType: true, riderId: true, pickupOption: true },
+      select: {
+        serviceType: true,
+        riderId: true,
+        pickupOption: true,
+        partnerId: true,
+        partnerAcceptedAt: true,
+      },
     });
     const isLaundry = order?.serviceType === 'LAUNDRY';
     const isDropoff = !!order && isDropoffOrder(order);
@@ -448,6 +457,8 @@ export async function transitionPaidOrder({
     const dropoffShopStep =
       isDropoff && (currentStatus === 'PAID_UNASSIGNED' || currentStatus === 'OUT_FOR_DELIVERY');
     const requiresRider = isLaundry && currentStatus !== 'IN_CLEANING' && !dropoffShopStep;
+    const enteringCleaning = nextStatus === 'IN_CLEANING';
+    const shopId = (expectedPartnerId === undefined ? order?.partnerId : expectedPartnerId) ?? null;
 
     const transition = await tx.order.updateMany({
       where: {
@@ -459,6 +470,9 @@ export async function transitionPaidOrder({
         ...(requiresRider ? { riderId: { not: null }, riderAcceptedAt: { not: null } } : {}),
         // The shop is who receives and hands back a drop-off, so one must hold it.
         ...(dropoffShopStep ? { partnerId: { not: null } } : {}),
+        // Recorded against the shop that has the items, never one the order was
+        // re-routed to a moment ago.
+        ...(enteringCleaning && shopId ? { partnerId: shopId } : {}),
       },
       data: {
         status: nextStatus,
@@ -466,12 +480,23 @@ export async function transitionPaidOrder({
         // while it is cleaned, and the return trip is offered afresh: whoever
         // takes it has to accept it, and riders who declined the pickup get a
         // clean slate.
-        ...(nextStatus === 'IN_CLEANING'
+        ...(enteringCleaning
           ? {
               riderId: null,
               riderAcceptedAt: null,
               riderResponseDueAt: null,
               declinedRiderIds: { set: [] },
+            }
+          : {}),
+        // Taking the items in is accepting the order. Left unanswered, the
+        // response window would lapse and hand the order to another shop while
+        // the clothes sat in this one.
+        ...(enteringCleaning && shopId
+          ? {
+              partnerAcceptedAt: order?.partnerAcceptedAt ?? new Date(),
+              partnerRejectedAt: null,
+              partnerRejectReason: null,
+              partnerResponseDueAt: null,
             }
           : {}),
       },

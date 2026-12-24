@@ -20,7 +20,7 @@ const NOW = new Date('2026-12-06T12:00:00Z');
 function overdueOrder(overrides: Record<string, unknown> = {}) {
   return {
     id: 'order-1',
-    status: 'IN_CLEANING',
+    status: 'PICKED_UP',
     partnerId: 'partner-silent',
     declinedPartnerIds: [],
     partnerResponseDueAt: new Date('2026-12-06T08:00:00Z'),
@@ -52,7 +52,7 @@ describe('expirePartnerResponses', () => {
       { partnerResponseDueAt: null },
     ]);
     // Accepted orders must never be swept away from a partner.
-    expect(where.status.in).toContain('IN_CLEANING');
+    expect(where.status.in).toEqual(['PAID_UNASSIGNED', 'PICKED_UP']);
   });
 
   it('re-routes a lapsed order to the next shop and frees the silent one', async () => {

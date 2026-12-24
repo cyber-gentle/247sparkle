@@ -93,6 +93,13 @@ function nextStatusesFor(order: {
   return NEXT_STATUSES[order.status];
 }
 
+// A shop can be chosen while an order waits for one, and changed once the items
+// have been collected, in case the record names a shop that does not have them.
+function canRouteToPartner(order: Order) {
+  if (['PICKED_UP', 'IN_CLEANING'].includes(order.status)) return true;
+  return isDropoff(order) && order.status === 'PAID_UNASSIGNED' && !order.partner;
+}
+
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [riders, setRiders] = useState<RiderOption[]>([]);
@@ -196,6 +203,16 @@ export default function AdminOrdersPage() {
     const partnerId = partnerSelections[orderId];
     if (!partnerId) {
       toast.error('Select a partner first');
+      return;
+    }
+    const order = orders.find((o) => o.id === orderId);
+    const shop = partners.find((p) => p.id === partnerId)?.businessName ?? 'this shop';
+    if (
+      order?.status === 'IN_CLEANING' &&
+      !window.confirm(
+        `Record this order as being at ${shop}? Only do this if ${shop} has the items: they will be asked to finish the order and will be paid for it.`
+      )
+    ) {
       return;
     }
     setBusyId(orderId);
@@ -482,7 +499,11 @@ export default function AdminOrdersPage() {
                             </button>
                           </div>
                         ) : nextStatusesFor(order) &&
-                          (order.rider || order.serviceType !== 'LAUNDRY' || isDropoff(order)) ? (
+                          (order.rider ||
+                            // The pickup rider is done once the items reach the shop.
+                            order.status === 'IN_CLEANING' ||
+                            order.serviceType !== 'LAUNDRY' ||
+                            isDropoff(order)) ? (
                           <div className="flex items-center gap-1.5">
                             {partnerPayoutDue(order) && (
                               <button
@@ -493,40 +514,40 @@ export default function AdminOrdersPage() {
                                 <Banknote size={14} />
                               </button>
                             )}
-                            {!order.partner &&
-                              (['PICKED_UP', 'IN_CLEANING'].includes(order.status) ||
-                                (isDropoff(order) && order.status === 'PAID_UNASSIGNED')) && (
-                                <select
-                                  value={partnerSelections[order.id] ?? ''}
-                                  onChange={(e) =>
-                                    setPartnerSelections((prev) => ({
-                                      ...prev,
-                                      [order.id]: e.target.value,
-                                    }))
-                                  }
-                                  title="Route to cleaning partner"
-                                  className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1A0A5E]"
-                                >
-                                  <option value="">Route to partner…</option>
-                                  {partners.map((p) => (
+                            {canRouteToPartner(order) && (
+                              <select
+                                value={partnerSelections[order.id] ?? ''}
+                                onChange={(e) =>
+                                  setPartnerSelections((prev) => ({
+                                    ...prev,
+                                    [order.id]: e.target.value,
+                                  }))
+                                }
+                                title="Route to cleaning partner"
+                                className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1A0A5E]"
+                              >
+                                <option value="">
+                                  {order.partner ? 'Move to another shop…' : 'Route to partner…'}
+                                </option>
+                                {partners
+                                  .filter((p) => p.id !== order.partner?.id)
+                                  .map((p) => (
                                     <option key={p.id} value={p.id}>
                                       {p.businessName}
                                       {p.workloadStatus === 'AVAILABLE' ? ' ●' : ' ○'}
                                     </option>
                                   ))}
-                                </select>
-                              )}
-                            {!order.partner &&
-                              (['PICKED_UP', 'IN_CLEANING'].includes(order.status) ||
-                                (isDropoff(order) && order.status === 'PAID_UNASSIGNED')) && (
-                                <button
-                                  onClick={() => assignPartner(order.id)}
-                                  title="Route order to selected partner"
-                                  className="rounded-lg bg-[#1A0A5E] p-1.5 text-white hover:bg-[#2a1a7e]"
-                                >
-                                  <Store size={14} />
-                                </button>
-                              )}
+                              </select>
+                            )}
+                            {canRouteToPartner(order) && (
+                              <button
+                                onClick={() => assignPartner(order.id)}
+                                title="Route order to selected partner"
+                                className="rounded-lg bg-[#1A0A5E] p-1.5 text-white hover:bg-[#2a1a7e]"
+                              >
+                                <Store size={14} />
+                              </button>
+                            )}
                             <select
                               value={statusSelections[order.id] ?? nextStatusesFor(order)[0]}
                               onChange={(e) =>

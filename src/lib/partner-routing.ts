@@ -21,6 +21,12 @@ type Db = PrismaClient | Prisma.TransactionClient;
 // answer or for the customer to bring the items.
 export const PARTNER_OPEN_STATUSES = ['PAID_UNASSIGNED', 'PICKED_UP', 'IN_CLEANING'] as const;
 
+/**
+ * Orders that can still be offered to a different shop. Once an order is in
+ * cleaning a shop physically has the items, so only an admin may move it.
+ */
+export const PARTNER_REROUTABLE_STATUSES = ['PAID_UNASSIGNED', 'PICKED_UP'] as const;
+
 interface NextPartnerOptions {
   /** Shops to skip — everyone who already declined or timed out. */
   excludeIds?: string[];

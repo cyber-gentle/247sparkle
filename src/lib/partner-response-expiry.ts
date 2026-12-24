@@ -1,6 +1,10 @@
 import prisma from '@/lib/db';
 import { logger } from '@/lib/logger';
-import { findNextPartner, offerOrderToPartner, PARTNER_OPEN_STATUSES } from '@/lib/partner-routing';
+import {
+  findNextPartner,
+  offerOrderToPartner,
+  PARTNER_REROUTABLE_STATUSES,
+} from '@/lib/partner-routing';
 import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
 import { raiseAdminAttention } from '@/lib/admin-alerts';
 import { isDropoffOrder } from '@/lib/dropoff';
@@ -27,7 +31,7 @@ export interface ExpirySweepResult {
 export async function expirePartnerResponses(now: Date = new Date()): Promise<ExpirySweepResult> {
   const overdue = await prisma.order.findMany({
     where: {
-      status: { in: [...PARTNER_OPEN_STATUSES] },
+      status: { in: [...PARTNER_REROUTABLE_STATUSES] },
       partnerId: { not: null },
       partnerAcceptedAt: null,
       partnerRejectedAt: null,
@@ -70,6 +74,8 @@ export async function expirePartnerResponses(now: Date = new Date()): Promise<Ex
       where: {
         id: order.id,
         partnerId: order.partnerId,
+        // The rider may have handed the items over since the read above.
+        status: { in: [...PARTNER_REROUTABLE_STATUSES] },
         partnerAcceptedAt: null,
         partnerRejectedAt: null,
         OR: [{ partnerResponseDueAt: { lt: now } }, { partnerResponseDueAt: null }],
