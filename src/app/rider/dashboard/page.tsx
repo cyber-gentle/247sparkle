@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Calendar,
   MapPin,
   Phone,
   Clock,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { describeBooking } from '@/lib/booking-schedule';
 import LiveBadge from '@/components/ui/LiveBadge';
 import AppLogo from '@/components/ui/AppLogo';
 import IdentityCapture from '@/components/rider/IdentityCapture';
@@ -30,7 +32,9 @@ interface Job {
   taskFee: number;
   pickupAddress: string;
   deliveryAddress: string;
-  scheduledDate: string;
+  pickupOption?: string | null;
+  scheduledDate: string | null;
+  scheduledTime?: string | null;
   customer: {
     phone: string;
   };
@@ -62,6 +66,20 @@ interface EarningsSummary {
   today: number;
   thisWeek: number;
   allTime: number;
+}
+
+/** When to collect a job. Nothing to show once the pickup has been done. */
+function PickupTime({ job }: { job: Job }) {
+  const booking = describeBooking(job);
+  if (!booking || !['PAID_UNASSIGNED', 'RIDER_ASSIGNED'].includes(job.status)) return null;
+  return (
+    <p className="flex items-start gap-2 text-sm font-semibold text-[#1A0A5E]">
+      <Calendar size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span>
+        {booking.label}: {booking.when}
+      </span>
+    </p>
+  );
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -374,6 +392,7 @@ export default function RiderDashboardPage() {
                         </span>
                       </div>
                       <div className="text-sm space-y-1 text-gray-600 mb-4">
+                        <PickupTime job={job} />
                         <p className="flex items-start gap-2">
                           <MapPin size={14} className="text-gray-400 mt-0.5 shrink-0" />
                           <span className="truncate">{job.pickupAddress}</span>
@@ -479,6 +498,7 @@ export default function RiderDashboardPage() {
                             {job.customer.phone}
                           </a>
                         </div>
+                        <PickupTime job={job} />
                         <div className="flex items-start gap-2 text-sm">
                           <MapPin size={14} className="text-gray-400 mt-0.5" />
                           <div className="text-gray-600">

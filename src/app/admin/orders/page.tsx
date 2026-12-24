@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
 import { partnerPayoutDueKobo as partnerPayoutDue } from '@/lib/partner-payout-status';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
+import { describeBooking } from '@/lib/booking-schedule';
 import LiveBadge from '@/components/ui/LiveBadge';
 
 type Order = {
@@ -17,6 +18,10 @@ type Order = {
   paymentStatus: string;
   totalAmount: number;
   createdAt: string;
+  scheduledDate?: string | null;
+  scheduledTime?: string | null;
+  pickupAddress?: string | null;
+  deliveryAddress?: string | null;
   customer: { user: { fullName: string; email: string; phone: string } };
   rider?: { user: { fullName: string } } | null;
   riderAcceptedAt?: string | null;
@@ -91,6 +96,24 @@ function nextStatusesFor(order: {
 }) {
   if (isDropoff(order) && order.status === 'PAID_UNASSIGNED') return ['IN_CLEANING'];
   return NEXT_STATUSES[order.status];
+}
+
+/** When and where the customer expects us. */
+function BookedFor({ order }: { order: Order }) {
+  const booking = describeBooking(order);
+  // A drop-off customer comes to the shop, so their address is not a visit.
+  const address = isDropoff(order) ? null : (order.pickupAddress ?? order.deliveryAddress);
+  if (!booking && !address) return <>—</>;
+  return (
+    <>
+      {booking && (
+        <p className="font-semibold text-slate-800">
+          {booking.label}: {booking.when}
+        </p>
+      )}
+      {address && <p className="text-xs text-slate-500">{address}</p>}
+    </>
+  );
 }
 
 // A shop can be chosen while an order waits for one, and changed once the items
@@ -315,6 +338,8 @@ export default function AdminOrdersPage() {
     'PICKED_UP',
     'IN_CLEANING',
     'OUT_FOR_DELIVERY',
+    'SCHEDULED',
+    'IN_PROGRESS',
     'COMPLETED',
     'CANCELLED',
   ];
@@ -395,12 +420,13 @@ export default function AdminOrdersPage() {
                     <th className="px-5 py-3">Order</th>
                     <th className="px-5 py-3">Customer</th>
                     <th className="px-5 py-3">Service</th>
+                    <th className="px-5 py-3">Booked for</th>
                     <th className="px-5 py-3">Status</th>
                     <th className="px-5 py-3">Payment</th>
                     <th className="px-5 py-3">Amount</th>
                     <th className="px-5 py-3">Rider</th>
                     <th className="px-5 py-3">Partner</th>
-                    <th className="px-5 py-3">Date</th>
+                    <th className="px-5 py-3">Ordered</th>
                     <th className="px-5 py-3">Actions</th>
                   </tr>
                 </thead>
@@ -421,6 +447,9 @@ export default function AdminOrdersPage() {
                       </td>
                       <td className="px-5 py-4 text-slate-600">
                         {order.serviceType.replace(/_/g, ' ')}
+                      </td>
+                      <td className="min-w-[13rem] px-5 py-4 text-slate-600">
+                        <BookedFor order={order} />
                       </td>
                       <td className="px-5 py-4">
                         <span

@@ -52,6 +52,25 @@ describe('order status notifications', () => {
     expect(message.text).toContain(`https://example.test/customer/orders/${ORDER.id}`);
   });
 
+  it('tells the customer when the rider is coming, not just that one is', async () => {
+    db.order.findUnique.mockResolvedValue({
+      ...ORDER,
+      scheduledDate: new Date('2026-12-30T00:00:00Z'),
+      scheduledTime: '13:00',
+    });
+    const when = 'Pickup: Wed, 30 Dec 2026, 1:00 PM – 4:00 PM';
+
+    await notifyOrderStatusChange(ORDER.id, 'RIDER_ASSIGNED');
+    const assigned = emailLib.sendEmail.mock.calls[0][0];
+    expect(assigned.text).toContain(when);
+    // Booked for next week, so nobody is on the way yet.
+    expect(assigned.subject + assigned.text).not.toMatch(/on the way|shortly/);
+
+    // Once collected the pickup time is history.
+    await notifyOrderStatusChange(ORDER.id, 'IN_CLEANING');
+    expect(emailLib.sendEmail.mock.calls[1][0].text).not.toContain('Pickup:');
+  });
+
   it('does not email for internal-only statuses', async () => {
     expect(await notifyOrderStatusChange(ORDER.id, 'PENDING')).toBe(false);
     expect(await notifyOrderStatusChange(ORDER.id, 'PAID_UNASSIGNED')).toBe(false);

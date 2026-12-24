@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
+import { describeBooking } from '@/lib/booking-schedule';
 
 interface Order {
   id: string;
@@ -26,7 +27,9 @@ interface Order {
   riderResponseDueAt?: string | null;
   pickupAddress: string;
   deliveryAddress: string;
-  scheduledDate: string;
+  pickupOption?: string | null;
+  scheduledDate: string | null;
+  scheduledTime?: string | null;
   customer: {
     fullName: string;
     phone: string;
@@ -269,6 +272,9 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
 
   const currentStatusIndex = STATUS_STEPS.findIndex((s) => s.key === order.status);
 
+  // Only useful until the items have been collected.
+  const booking = order.status === 'RIDER_ASSIGNED' ? describeBooking(order) : null;
+
   return (
     <main className="min-h-screen bg-gray-50 py-8 px-4">
       <div className="max-w-2xl mx-auto">
@@ -377,6 +383,11 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
                   <p className="text-sm font-semibold text-gray-700">Customer Pickup Address</p>
                 </div>
                 <p className="text-gray-600 ml-6">{order.pickupAddress}</p>
+                {booking && (
+                  <p className="ml-6 mt-1 text-sm font-semibold text-blue-700">
+                    {booking.label}: {booking.when}
+                  </p>
+                )}
               </div>
               <div>
                 <div className="flex items-center gap-2 mb-2">
@@ -489,8 +500,8 @@ export default function RiderJobPage({ params: paramPromise }: RiderJobPageProps
                     Leg 1: Pick up from Customer
                   </p>
                   <p className="text-xs mt-1 text-blue-700">
-                    Go to the customer pickup address. Once the items are handed over to you,
-                    confirm below.
+                    Go to the customer pickup address{booking ? ` on ${booking.when}` : ''}. Once
+                    the items are handed over to you, confirm below.
                   </p>
                 </div>
                 <button

@@ -6,10 +6,46 @@ import {
   createPaidUnassignedOrder,
   createRider,
 } from './helpers';
+import { GET as riderJobs } from '@/app/api/riders/jobs/route';
 import { POST as acceptJob } from '@/app/api/riders/jobs/[id]/accept/route';
 import { POST as updateOrderStatus } from '@/app/api/orders/[id]/status/route';
 
 describe('database-backed rider fulfilment routes', () => {
+  it('lists jobs by when they are booked for, with the time window', async () => {
+    const { customer } = await createCustomer();
+    const { user } = await createRider();
+    const book = async (date: string | null, scheduledTime: string | null) => {
+      const { id } = await createPaidUnassignedOrder(customer.id);
+      await prisma.order.update({
+        where: { id },
+        data: { scheduledDate: date ? new Date(date) : null, scheduledTime },
+      });
+      return id;
+    };
+    const unscheduled = await book(null, null);
+    const later = await book('2026-12-30', '09:00');
+    const afternoon = await book('2026-12-28', '13:00');
+    const morning = await book('2026-12-28', '09:00');
+
+    const response = await riderJobs(
+      await authenticatedJsonRequest(
+        '/api/riders/jobs',
+        { userId: user.id, email: user.email, role: 'RIDER' },
+        undefined,
+        'GET'
+      )
+    );
+    const { jobs } = await response.json();
+
+    expect(jobs.map((job: { id: string }) => job.id)).toEqual([
+      morning,
+      afternoon,
+      later,
+      unscheduled,
+    ]);
+    expect(jobs[0]).toMatchObject({ scheduledTime: '09:00' });
+  });
+
   it('enforces rider approval and job-id matching before atomically accepting a job', async () => {
     const { customer } = await createCustomer();
     const order = await createPaidUnassignedOrder(customer.id);

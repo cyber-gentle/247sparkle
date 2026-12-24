@@ -1,6 +1,7 @@
 import prisma from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { sendEmail } from '@/lib/email';
+import { describeBooking } from '@/lib/booking-schedule';
 import { recordRiderAcceptance, assignRiderToPaidOrder } from '@/lib/order-integrity';
 import { notifyOrderStatusChange } from '@/lib/order-notifications';
 import { raiseAdminAttention } from '@/lib/admin-alerts';
@@ -74,6 +75,15 @@ async function tellRiderOffered(riderId: string, orderId: string, leg: Leg): Pro
   });
   if (!rider?.user.email) return;
   const label = formatOrderNumber(orderId);
+  // The rider is deciding whether they can make it, so say when it is for.
+  const order =
+    leg === 'PICKUP'
+      ? await prisma.order.findUnique({
+          where: { id: orderId },
+          select: { serviceType: true, scheduledDate: true, scheduledTime: true },
+        })
+      : null;
+  const pickup = order ? describeBooking(order)?.when : null;
   const minutes = Math.round(RIDER_RESPONSE_WINDOW_MS / 60_000);
   const what =
     leg === 'RETURN'
@@ -87,6 +97,7 @@ async function tellRiderOffered(riderId: string, orderId: string, leg: Leg): Pro
       `Hello ${rider.user.fullName},`,
       '',
       `Order ${label} ${what}, and it has been offered to you.`,
+      ...(pickup ? [`Pickup: ${pickup}`] : []),
       `Please accept or decline within ${minutes} minutes. If you do not answer, it is offered to another rider. The order does not move until a rider accepts.`,
       '',
       `Answer here: ${link}`,
@@ -96,6 +107,7 @@ async function tellRiderOffered(riderId: string, orderId: string, leg: Leg): Pro
     html: `
       <p>Hello ${rider.user.fullName},</p>
       <p>Order <strong>${label}</strong> ${what}, and it has been offered to you.</p>
+      ${pickup ? `<p><strong>Pickup:</strong> ${pickup}</p>` : ''}
       <p>Please accept or decline within ${minutes} minutes. If you do not answer, it is offered to another rider. The order does not move until a rider accepts.</p>
       <p><a href="${link}">Answer in your dashboard</a></p>
       <p>&mdash; 247Sparkle Laundry &amp; Cleaning Services</p>
