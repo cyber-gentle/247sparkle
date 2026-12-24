@@ -401,7 +401,7 @@ describe('admin screens', () => {
 });
 
 describe('small orders', () => {
-  it('need ₦3,000 for home pickup and nothing for drop-off', async () => {
+  it('need ₦4,000 for home pickup and nothing for drop-off', async () => {
     const itemName = `Shirt ${crypto.randomUUID()}`;
     await prisma.pricing.create({
       data: { serviceType: 'LAUNDRY', itemName, unitPrice: 1000, unitPriceKobo: 100_000 },
@@ -417,10 +417,10 @@ describe('small orders', () => {
         })
       );
 
-    const refused = await order('HOME_PICKUP', 2);
+    const refused = await order('HOME_PICKUP', 3);
     expect(refused.status).toBe(400);
-    expect((await refused.json()).error).toContain('₦3,000');
-    expect((await order('HOME_PICKUP', 3)).status).toBe(201);
+    expect((await refused.json()).error).toContain('₦4,000');
+    expect((await order('HOME_PICKUP', 4)).status).toBe(201);
     expect((await order('PARTNER_DROPOFF', 1)).status).toBe(201);
   });
 });

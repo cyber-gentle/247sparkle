@@ -18,7 +18,7 @@ export const RIDER_TASK_FEE_NAIRA = koboToNaira(RIDER_COMMISSION_KOBO); // ₦20
  * Smallest laundry order we collect from home. Below this, rider fees for the
  * two trips use up our share. Drop-off orders have no rider and no minimum.
  */
-export const MIN_HOME_PICKUP_KOBO = 300_000; // ₦3,000
+export const MIN_HOME_PICKUP_KOBO = 400_000; // ₦4,000
 export const MIN_HOME_PICKUP_NAIRA = koboToNaira(MIN_HOME_PICKUP_KOBO);
 
 /** Partner keeps this fraction of the order total (1.0 = 100%). */
