@@ -74,7 +74,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: 'faq-items-safety',
         question: 'What happens if something is damaged or lost?',
         answer:
-          'Items in our care are covered by our insurance policy. Report the problem from your order page once the order is finished, or call or message us on WhatsApp, and we will resolve it under that cover.',
+          'Items in our care are covered by our insurance policy, subject to its terms. Report the problem from your order page once the order is finished, or call or message us on WhatsApp, and we will handle the claim with you.',
       },
       {
         id: 'faq-fumigation-cert',

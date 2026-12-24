@@ -116,10 +116,10 @@ export default function PoliciesPage() {
                   within 3–5 working days.
                 </li>
                 <li>
-                  <span className="font-bold text-[#1A0A5E]">3. Cancellation:</span> An order may be
-                  cancelled for a full refund until the items have been collected by a rider or
-                  received by a partner shop or, for a service at your property, until the work has
-                  started. After that, no refund shall be issued for a cancellation.
+                  <span className="font-bold text-[#1A0A5E]">3. Cancellation:</span> You can cancel
+                  for a full refund until a rider collects your items or a partner shop receives
+                  them. After that, there is no refund for cancelling. For cleaning or fumigation at
+                  your property, you can cancel for a full refund until the work starts.
                 </li>
                 <li>
                   <span className="font-bold text-[#1A0A5E]">4. Partially Completed Services:</span>{' '}
@@ -128,8 +128,9 @@ export default function PoliciesPage() {
                 </li>
                 <li>
                   <span className="font-bold text-[#1A0A5E]">5. Damaged or Lost Items:</span> Items
-                  in our care are covered by our insurance policy. Report a problem from your order
-                  page once the order is finished, or contact us, and we will put it right.
+                  in our care are covered by our insurance policy, subject to its terms. If
+                  something is damaged or lost, report it from your order page once the order is
+                  finished, or contact us, and we will handle the claim with you.
                 </li>
               </ol>
 

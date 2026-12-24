@@ -47,7 +47,7 @@ const DIFFERENTIATORS = [
   {
     icon: ShieldCheck,
     title: 'Your items are covered',
-    body: 'Items in our care are covered by our insurance policy. If something is damaged or lost, tell us and we will put it right.',
+    body: 'Items in our care are covered by our insurance policy, subject to its terms. If something is damaged or lost, tell us and we will handle the claim with you.',
   },
   {
     icon: BadgeCheck,
