@@ -118,7 +118,7 @@ describe('database-backed customer order routes', () => {
           email: user.email,
           role: 'CUSTOMER',
         },
-        { serviceType: 'LAUNDRY', items: [{ itemName: 'Dress', quantity: 2 }] }
+        { serviceType: 'LAUNDRY', items: [{ itemName: 'Dress', quantity: 3 }] }
       )
     );
 
@@ -127,7 +127,7 @@ describe('database-backed customer order routes', () => {
     const savedOrder = await prisma.order.findUnique({ where: { id: payload.order.id } });
     expect(savedOrder).toMatchObject({
       paymentStatus: 'UNPAID',
-      totalKobo: 300_000,
+      totalKobo: 450_000,
       paystackReference: expect.stringMatching(/^sparkle_/),
     });
   });

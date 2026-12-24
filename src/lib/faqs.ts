@@ -36,7 +36,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: 'faq-laundry-cost',
         question: 'What does laundry cost?',
         answer:
-          'Laundry is priced per item. Our current price list is published on the Services page, and the price you see when you book is the price you pay — pickup and delivery are included. Home pickup is for orders of ₦3,000 or more; there is no minimum if you drop off at a partner shop.',
+          'Laundry is priced per item. Our current price list is published on the Services page, and the price you see when you book is the price you pay — pickup and delivery are included. Home pickup is for orders of ₦4,000 or more; there is no minimum if you drop off at a partner shop.',
         link: { label: 'See the live price list', href: '/services#pricing' },
       },
       {
