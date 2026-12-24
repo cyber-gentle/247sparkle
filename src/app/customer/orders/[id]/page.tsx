@@ -227,13 +227,12 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
       const data = await response.json();
 
       if (!response.ok) {
-        if (response.status === 409) {
+        if (data.code === 'ALREADY_PAID') {
           toast.info('This order is already paid.');
           fetchOrderDetails(order.id);
-        } else {
-          throw new Error(data.error || 'Failed to start payment');
+          return;
         }
-        return;
+        throw new Error(data.error || 'Failed to start payment');
       }
 
       window.location.href = data.paymentUrl;

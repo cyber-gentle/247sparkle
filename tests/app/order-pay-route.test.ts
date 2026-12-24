@@ -7,6 +7,8 @@ const db = vi.hoisted(() => ({
     update: vi.fn(),
     updateMany: vi.fn(),
   },
+  auditLog: { create: vi.fn() },
+  $transaction: vi.fn(),
 }));
 
 const authLib = vi.hoisted(() => ({
@@ -70,6 +72,13 @@ describe('POST /api/orders/[id]/pay (retry payment)', () => {
     });
     db.order.update.mockResolvedValue({});
     db.order.updateMany.mockResolvedValue({ count: 1 });
+    db.$transaction.mockImplementation(async (fn: (tx: typeof db) => unknown) => fn(db));
+    paystack.initializePayment.mockImplementation(
+      async (_email, _amount, _metadata, _callback, reference) => ({
+        status: true,
+        data: { authorization_url: 'https://checkout.paystack.test/new', reference },
+      })
+    );
   });
 
   it('re-initializes payment for an unpaid order, stores the new reference, and returns the checkout URL', async () => {
@@ -103,7 +112,7 @@ describe('POST /api/orders/[id]/pay (retry payment)', () => {
     );
     expect(db.order.updateMany).toHaveBeenCalledWith({
       where: { id: ORDER_ID, paystackReference: null, paymentStatus: 'UNPAID' },
-      data: { paystackReference: expect.stringMatching(/^sparkle_/) },
+      data: { paystackReference: expect.stringMatching(/^sparkle_/), paystackCheckoutUrl: null },
     });
   });
 
@@ -161,15 +170,51 @@ describe('POST /api/orders/[id]/pay (retry payment)', () => {
     expect(db.order.update).not.toHaveBeenCalled();
   });
 
-  it('keeps an abandoned reference instead of creating a duplicate checkout', async () => {
-    db.order.findUnique.mockResolvedValue(
-      unpaidOrder({ paystackReference: 'abandoned-reference' })
+  it.each(['abandoned', 'failed', 'reversed'])(
+    'starts a fresh checkout when the last attempt was %s',
+    async (status) => {
+      db.order.findUnique.mockResolvedValue(unpaidOrder({ paystackReference: 'old-reference' }));
+      paystack.verifyPayment.mockResolvedValue({ status: true, data: { status } });
+
+      const response = await POST(payRequest(), { params: Promise.resolve({ id: ORDER_ID }) });
+
+      expect(response.status).toBe(200);
+      expect((await response.json()).paymentUrl).toBe('https://checkout.paystack.test/new');
+      // Only replaces the reference that was just checked, and remembers it.
+      expect(db.order.updateMany.mock.calls[0][0].where).toMatchObject({
+        paystackReference: 'old-reference',
+        paymentStatus: 'UNPAID',
+      });
+      expect(db.auditLog.create.mock.calls[0][0].data.changes).toContain('old-reference');
+    }
+  );
+
+  it('starts a fresh checkout when the last attempt never reached Paystack', async () => {
+    db.order.findUnique.mockResolvedValue(unpaidOrder({ paystackReference: 'old-reference' }));
+    paystack.verifyPayment.mockRejectedValue(
+      Object.assign(new Error('Transaction reference not found'), { code: 'PAYSTACK_NOT_FOUND' })
     );
-    paystack.verifyPayment.mockResolvedValue({ status: true, data: { status: 'abandoned' } });
     const response = await POST(payRequest(), { params: Promise.resolve({ id: ORDER_ID }) });
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(200);
+  });
+
+  it.each(['processing', 'queued', 'pending', 'something-new'])(
+    'never opens a second checkout while the last attempt is %s',
+    async (status) => {
+      db.order.findUnique.mockResolvedValue(unpaidOrder({ paystackReference: 'old-reference' }));
+      paystack.verifyPayment.mockResolvedValue({ status: true, data: { status } });
+      const response = await POST(payRequest(), { params: Promise.resolve({ id: ORDER_ID }) });
+      expect(response.status).toBe(409);
+      expect((await response.json()).code).toBe('PAYMENT_IN_PROGRESS');
+      expect(paystack.initializePayment).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not take payment for a cancelled order', async () => {
+    db.order.findUnique.mockResolvedValue(unpaidOrder({ status: 'CANCELLED' }));
+    const response = await POST(payRequest(), { params: Promise.resolve({ id: ORDER_ID }) });
+    expect((await response.json()).code).toBe('CANCELLED');
     expect(paystack.initializePayment).not.toHaveBeenCalled();
-    expect(db.order.updateMany).not.toHaveBeenCalled();
   });
 
   it('returns the original checkout URL without creating a second transaction', async () => {

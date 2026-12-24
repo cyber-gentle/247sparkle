@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import prisma from '@/lib/db';
 import { partnerPayoutFromOrder } from '@/lib/commission-rates';
 import { createTransferRecipient, initiateTransfer, verifyTransfer } from '@/lib/paystack';
+import { isPaystackNotFound } from '@/lib/paystack-errors';
 import {
   sendBatchPayoutReceipt,
   sendPayoutFailureNotice,
@@ -16,9 +18,13 @@ import {
  * Paystack reports the transfer as successful. Nothing else may mark it paid —
  * a PENDING row means the partner has not been paid.
  *
- * Idempotency is enforced by `payoutReference` (unique at Paystack too) and by
- * the [orderId, partnerId] unique constraint, so a retried request cannot send
- * money twice.
+ * An earning is paid one way only: by its own transfer (`payoutReference` set)
+ * or inside a batch (`batchId` set, the reference living on the batch). Each
+ * path refuses rows the other has claimed.
+ *
+ * A reference is reserved before money moves and is only replaced once Paystack
+ * says that transfer is dead. If Paystack has no record of it, the same one is
+ * sent again: Paystack accepts a reference once, so a retry cannot pay twice.
  */
 
 export class PayoutError extends Error {
@@ -27,6 +33,58 @@ export class PayoutError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+type TransferDetails = { transfer_code?: string; reference?: string };
+
+// Transfers that ended without paying. Any status not listed here (or
+// 'success') is treated as still in progress, so it is never sent again.
+const DEAD_TRANSFER_STATUSES = ['failed', 'reversed', 'abandoned', 'blocked', 'rejected'];
+
+/** Paystack only accepts transfer references of 16-50 of these characters. */
+const TRANSFER_REFERENCE_PATTERN = /^[a-z0-9_-]{16,50}$/;
+
+function newTransferReference(kind: 'batch' | 'order'): string {
+  return `${kind}-${randomUUID().replace(/-/g, '')}`;
+}
+
+type TransferCheck =
+  | { state: 'success'; transfer: TransferDetails }
+  | { state: 'processing' }
+  | { state: 'dead'; reason: string }
+  | { state: 'unknown-to-paystack' };
+
+/** What became of a transfer. Throws when Paystack cannot be asked. */
+async function checkTransfer(reference: string): Promise<TransferCheck> {
+  try {
+    const { data } = await verifyTransfer(reference);
+    if (data.status === 'success') return { state: 'success', transfer: data };
+    if (DEAD_TRANSFER_STATUSES.includes(data.status)) return { state: 'dead', reason: data.status };
+    return { state: 'processing' };
+  } catch (error) {
+    if (isPaystackNotFound(error)) return { state: 'unknown-to-paystack' };
+    throw error;
+  }
+}
+
+/** The reference to send under, given what is known about the previous one. */
+function referenceForSend(
+  kind: 'batch' | 'order',
+  previous: string | null,
+  check: TransferCheck | null
+): string {
+  const reusable =
+    previous && check?.state === 'unknown-to-paystack' && TRANSFER_REFERENCE_PATTERN.test(previous);
+  return reusable ? previous : newTransferReference(kind);
+}
+
+/** Emails follow the money; one that fails must not disturb the payout itself. */
+function notifyInBackground(email: Promise<unknown>): void {
+  Promise.resolve(email).catch((error) => console.error('Payout email failed:', error));
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Transfer failed';
 }
 
 /**
@@ -121,11 +179,6 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
     throw new PayoutError('Only delivered orders can be paid out', 409);
   }
 
-  const partner = order.partner;
-  if (!partner.bankCode || !partner.accountNumber || !partner.accountName || !partner.bankName) {
-    throw new PayoutError('Partner has no complete bank details on file', 409);
-  }
-
   const amountKobo = partnerPayoutFromOrder(order.totalKobo, order.totalAmount);
   const record = await ensurePartnerPayoutRecord(orderId, actorUserId);
   if (!record) throw new PayoutError('Could not create payout record', 500);
@@ -133,27 +186,30 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
   if (record.status === 'PAID') {
     return { state: 'already-paid' as const, record };
   }
+  if (record.batchId) {
+    throw new PayoutError(
+      'This order is already in a payout batch. Check or retry the batch on the Finance page.',
+      409
+    );
+  }
 
-  // A previous attempt exists with a Paystack reference: ask Paystack what
-  // happened rather than sending again.
+  // A previous attempt exists: ask Paystack what happened before sending.
+  let check: TransferCheck | null = null;
   if (record.payoutReference) {
-    const verified = await verifyTransfer(record.payoutReference);
-    if (verified.data.status === 'success') {
-      const paidRecord = await markPayoutPaid(record.id, verified.data);
-      void sendSinglePayoutReceipt(orderId);
+    check = await checkTransfer(record.payoutReference);
+    if (check.state === 'success') {
+      const paidRecord = await markPayoutPaid(record.id, check.transfer);
+      notifyInBackground(sendSinglePayoutReceipt(orderId));
       return { state: 'paid' as const, record: paidRecord };
     }
-    if (verified.data.status === 'pending' || verified.data.status === 'otp') {
+    if (check.state === 'processing') {
       return { state: 'processing' as const, record };
     }
-    // Failed / reversed / blocked — allow a fresh attempt with a new reference.
-    await prisma.commission.update({
-      where: { id: record.id },
-      data: {
-        payoutFailureReason: verified.data.status,
-        payoutReference: null,
-      },
-    });
+  }
+
+  const partner = order.partner;
+  if (!partner.bankCode || !partner.accountNumber || !partner.accountName || !partner.bankName) {
+    throw new PayoutError('Partner has no complete bank details on file', 409);
   }
 
   const recipient = await createTransferRecipient({
@@ -162,46 +218,58 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
     accountName: partner.accountName,
   });
 
-  const reference = `partner-payout-${orderId}-${Date.now()}`;
+  const reference = referenceForSend('order', record.payoutReference, check);
 
-  // Reserve the reference first so a crash between Paystack and our DB does not
-  // invite a second transfer with a different reference.
-  await prisma.commission.update({
-    where: { id: record.id },
+  // Reserve the reference before sending. This only succeeds while the row is
+  // exactly as we read it, so a second click, or a batch being built at the
+  // same moment, cannot also pay this order.
+  const claimed = await prisma.commission.updateMany({
+    where: {
+      id: record.id,
+      status: 'PENDING',
+      batchId: null,
+      payoutReference: record.payoutReference,
+    },
     data: {
       payoutReference: reference,
       payoutRecipientCode: recipient.data.recipient_code,
       payoutFailureReason: null,
     },
   });
+  if (claimed.count !== 1) {
+    throw new PayoutError('Another payout for this order is already in progress', 409);
+  }
 
+  let transfer: TransferDetails & { status: string };
   try {
-    const transfer = await initiateTransfer({
-      amountKobo,
-      recipientCode: recipient.data.recipient_code,
-      reference,
-      reason: `247Sparkle partner payout for order ${orderId}`,
-    });
-
-    const updated = await prisma.commission.update({
-      where: { id: record.id },
-      data: { payoutTransferCode: transfer.data.transfer_code },
-    });
-
-    if (transfer.data.status === 'success') {
-      const paidRecord = await markPayoutPaid(updated.id, transfer.data);
-      void sendSinglePayoutReceipt(orderId);
-      return { state: 'paid' as const, record: paidRecord };
-    }
-    return { state: 'processing' as const, record: updated };
+    transfer = (
+      await initiateTransfer({
+        amountKobo,
+        recipientCode: recipient.data.recipient_code,
+        reference,
+        reason: `247Sparkle partner payout for order ${orderId}`,
+      })
+    ).data;
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Transfer failed';
-    await prisma.commission.update({
-      where: { id: record.id },
+    const message = errorMessage(error);
+    // The reference stays: the next attempt checks it before sending again.
+    await prisma.commission.updateMany({
+      where: { id: record.id, status: 'PENDING' },
       data: { payoutFailureReason: message.slice(0, 250) },
     });
     throw new PayoutError(message, 502);
   }
+
+  if (transfer.status === 'success') {
+    const paidRecord = await markPayoutPaid(record.id, transfer);
+    notifyInBackground(sendSinglePayoutReceipt(orderId));
+    return { state: 'paid' as const, record: paidRecord };
+  }
+  const updated = await prisma.commission.update({
+    where: { id: record.id },
+    data: { payoutTransferCode: transfer.transfer_code },
+  });
+  return { state: 'processing' as const, record: updated };
 }
 
 /** Flip a payout record to PAID. Only a successful transfer may do this. */
@@ -233,20 +301,58 @@ export async function reconcilePartnerPayout(orderId: string) {
   if (record.status === 'PAID') return record;
   if (!record.payoutReference) return record;
 
-  const verified = await verifyTransfer(record.payoutReference);
-  if (verified.data.status === 'success') {
-    return markPayoutPaid(record.id, verified.data);
+  const check = await checkTransfer(record.payoutReference);
+  if (check.state === 'success') {
+    return markPayoutPaid(record.id, check.transfer);
   }
-  if (verified.data.status === 'failed' || verified.data.status === 'reversed') {
+  if (check.state === 'dead') {
+    // Free the earning, so tonight's batch (or an admin) can pay it afresh.
     return prisma.commission.update({
       where: { id: record.id },
       data: {
-        payoutFailureReason: verified.data.status,
+        payoutFailureReason: check.reason,
         payoutReference: null,
       },
     });
   }
   return record;
+}
+
+/**
+ * Apply a Paystack transfer webhook to whichever payout owns the reference: a
+ * single order or a batch. Unknown references and paid records are left alone.
+ */
+export async function applyTransferEvent(
+  outcome: 'success' | 'failed' | 'reversed',
+  transfer: { reference: string; transfer_code?: string }
+): Promise<void> {
+  const single = await prisma.commission.findUnique({
+    where: { payoutReference: transfer.reference },
+  });
+  if (single) {
+    if (single.status === 'PAID') return;
+    if (outcome === 'success') {
+      await markPayoutPaid(single.id, transfer);
+      notifyInBackground(sendSinglePayoutReceipt(single.orderId));
+    } else {
+      await prisma.commission.updateMany({
+        where: { id: single.id, status: 'PENDING', payoutReference: transfer.reference },
+        data: { payoutFailureReason: outcome, payoutReference: null },
+      });
+    }
+    return;
+  }
+
+  const batch = await prisma.partnerPayoutBatch.findUnique({
+    where: { reference: transfer.reference },
+  });
+  if (!batch || batch.status === 'PAID') return;
+  if (outcome === 'success') {
+    await settlePartnerBatch(batch.id, transfer);
+    notifyInBackground(sendBatchPayoutReceipt(batch.id));
+  } else {
+    await failPartnerBatch(batch.id, transfer.reference, outcome, { transferIsDead: true });
+  }
 }
 
 // ============= END-OF-DAY BATCH PAYOUTS =============
@@ -278,6 +384,8 @@ export type BatchRunResult = {
   processing: number;
   skipped: number;
   failed: number;
+  /** Unfinished payouts from earlier runs that this run picked up again. */
+  retried: number;
 };
 
 /**
@@ -304,6 +412,8 @@ export async function buildPartnerBatch(partnerId: string, day: Date, actorUserI
       partnerId,
       status: 'PENDING',
       batchId: null,
+      // An order with its own transfer under way is settled by that transfer.
+      payoutReference: null,
       order: { status: 'COMPLETED', updatedAt: { lt: dayEnd } },
     },
     include: { order: { select: { updatedAt: true } } },
@@ -313,19 +423,31 @@ export async function buildPartnerBatch(partnerId: string, day: Date, actorUserI
 
   const amountKobo = pending.reduce((sum, c) => sum + c.amountKobo, 0);
 
-  const batch = await prisma.partnerPayoutBatch.create({
-    data: {
-      partnerId,
-      batchDate,
-      amountKobo,
-      orderCount: pending.length,
-      status: 'PENDING',
-    },
-  });
-
-  await prisma.commission.updateMany({
-    where: { id: { in: pending.map((c) => c.id) } },
-    data: { batchId: batch.id },
+  const batch = await prisma.$transaction(async (tx) => {
+    const created = await tx.partnerPayoutBatch.create({
+      data: {
+        partnerId,
+        batchDate,
+        amountKobo,
+        orderCount: pending.length,
+        status: 'PENDING',
+      },
+    });
+    const attached = await tx.commission.updateMany({
+      where: {
+        id: { in: pending.map((c) => c.id) },
+        status: 'PENDING',
+        batchId: null,
+        payoutReference: null,
+      },
+      data: { batchId: created.id },
+    });
+    // An order was paid on its own while we were adding up. Roll back rather
+    // than send a total that includes it; the next run builds a correct batch.
+    if (attached.count !== pending.length) {
+      throw new PayoutError('Orders changed while the batch was being built', 409);
+    }
+    return created;
   });
 
   await prisma.auditLog.create({
@@ -344,6 +466,50 @@ export async function buildPartnerBatch(partnerId: string, day: Date, actorUserI
   });
 
   return batch;
+}
+
+/**
+ * Take orders that were already paid by their own transfer out of a batch, and
+ * return what the batch still owes. Orders could once be paid individually
+ * while sitting in a batch, so an old unpaid batch may still include them.
+ */
+async function settleIndividuallyPaidOrders(batch: {
+  id: string;
+  amountKobo: number;
+}): Promise<number> {
+  const rows = await prisma.commission.findMany({ where: { batchId: batch.id } });
+  if (!rows.some((row) => row.status === 'PAID' || row.payoutReference)) return batch.amountKobo;
+
+  for (const row of rows) {
+    if (row.status === 'PAID' || !row.payoutReference) continue;
+    const check = await checkTransfer(row.payoutReference);
+    if (check.state === 'processing') {
+      throw new PayoutError('An order in this batch has its own transfer still in progress', 409);
+    }
+    if (check.state === 'success') {
+      await markPayoutPaid(row.id, check.transfer);
+    } else {
+      await prisma.commission.update({ where: { id: row.id }, data: { payoutReference: null } });
+    }
+  }
+
+  return prisma.$transaction(async (tx) => {
+    await tx.commission.updateMany({
+      where: { batchId: batch.id, status: 'PAID' },
+      data: { batchId: null },
+    });
+    const owed = await tx.commission.findMany({ where: { batchId: batch.id } });
+    if (owed.length === 0) {
+      await tx.partnerPayoutBatch.delete({ where: { id: batch.id } });
+      return 0;
+    }
+    const amountKobo = owed.reduce((sum, row) => sum + row.amountKobo, 0);
+    await tx.partnerPayoutBatch.update({
+      where: { id: batch.id },
+      data: { amountKobo, orderCount: owed.length },
+    });
+    return amountKobo;
+  });
 }
 
 /**
@@ -367,75 +533,104 @@ export async function sendPartnerBatch(batchId: string, actorUserId?: string | n
   if (!batch) throw new PayoutError('Batch not found', 404);
   if (batch.status === 'PAID') return { state: 'already-paid' as const, batch };
 
-  const bank = batch.partner;
-  if (!bank.bankCode || !bank.accountNumber || !bank.accountName) {
-    throw new PayoutError('Partner has no complete bank details on file', 409);
-  }
-
+  let check: TransferCheck | null = null;
   if (batch.reference) {
-    const verified = await verifyTransfer(batch.reference);
-    if (verified.data.status === 'success') {
-      const settled = await settlePartnerBatch(batch.id, verified.data, actorUserId);
-      void sendBatchPayoutReceipt(batch.id);
+    check = await checkTransfer(batch.reference);
+    if (check.state === 'success') {
+      const settled = await settlePartnerBatch(batch.id, check.transfer, actorUserId);
+      notifyInBackground(sendBatchPayoutReceipt(batch.id));
       return { state: 'paid' as const, batch: settled };
     }
-    if (verified.data.status === 'pending' || verified.data.status === 'otp') {
+    if (check.state === 'processing') {
       return { state: 'processing' as const, batch };
     }
-    await prisma.partnerPayoutBatch.update({
-      where: { id: batch.id },
-      data: { failureReason: verified.data.status, reference: null },
-    });
   }
 
-  const recipient = await createTransferRecipient({
-    accountNumber: bank.accountNumber,
-    bankCode: bank.bankCode,
-    accountName: bank.accountName,
-  });
+  const amountKobo = await settleIndividuallyPaidOrders(batch);
+  if (amountKobo === 0) return { state: 'already-paid' as const, batch };
 
-  const reference = `partner-batch-${batch.partnerId}-${batch.batchDate
-    .toISOString()
-    .slice(0, 10)}-${Date.now()}`;
+  const bank = batch.partner;
+  if (!bank.bankCode || !bank.accountNumber || !bank.accountName) {
+    const message = 'Partner has no complete bank details on file';
+    await failPartnerBatch(batch.id, batch.reference, message);
+    throw new PayoutError(message, 409);
+  }
 
-  await prisma.partnerPayoutBatch.update({
-    where: { id: batch.id },
-    data: {
-      status: 'PROCESSING',
-      reference,
-      recipientCode: recipient.data.recipient_code,
-      failureReason: null,
-    },
-  });
-
+  let recipientCode: string;
   try {
-    const transfer = await initiateTransfer({
-      amountKobo: batch.amountKobo,
-      recipientCode: recipient.data.recipient_code,
-      reference,
-      reason: `247Sparkle partner payout ${batch.batchDate.toISOString().slice(0, 10)}`,
+    const recipient = await createTransferRecipient({
+      accountNumber: bank.accountNumber,
+      bankCode: bank.bankCode,
+      accountName: bank.accountName,
     });
-
-    await prisma.partnerPayoutBatch.update({
-      where: { id: batch.id },
-      data: { transferCode: transfer.data.transfer_code },
-    });
-
-    if (transfer.data.status === 'success') {
-      const settled = await settlePartnerBatch(batch.id, transfer.data, actorUserId);
-      void sendBatchPayoutReceipt(batch.id);
-      return { state: 'paid' as const, batch: settled };
-    }
-    return { state: 'processing' as const, batch };
+    recipientCode = recipient.data.recipient_code;
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Transfer failed';
-    await prisma.partnerPayoutBatch.update({
-      where: { id: batch.id },
-      data: { status: 'FAILED', failureReason: message.slice(0, 250) },
-    });
-    void sendPayoutFailureNotice(batch.id, message);
+    await failPartnerBatch(batch.id, batch.reference, errorMessage(error));
+    throw error;
+  }
+
+  const reference = referenceForSend('batch', batch.reference, check);
+
+  // Reserve the reference before sending. Only one of two simultaneous runs
+  // can do this, so only one of them goes on to send money.
+  const claimed = await prisma.partnerPayoutBatch.updateMany({
+    where: { id: batch.id, status: { not: 'PAID' }, reference: batch.reference },
+    data: { status: 'PROCESSING', reference, recipientCode, failureReason: null },
+  });
+  if (claimed.count !== 1) {
+    return { state: 'processing' as const, batch };
+  }
+
+  // Only the transfer itself is inside the try: once Paystack has accepted it,
+  // a problem on our side must never be recorded as a failed payout.
+  let transfer: TransferDetails & { status: string };
+  try {
+    transfer = (
+      await initiateTransfer({
+        amountKobo,
+        recipientCode,
+        reference,
+        reason: `247Sparkle partner payout ${batch.batchDate.toISOString().slice(0, 10)}`,
+      })
+    ).data;
+  } catch (error) {
+    const message = errorMessage(error);
+    // The reference stays: the retry checks it before sending again.
+    await failPartnerBatch(batch.id, reference, message);
+    notifyInBackground(sendPayoutFailureNotice(batch.id, message));
     throw new PayoutError(message, 502);
   }
+
+  if (transfer.status === 'success') {
+    const settled = await settlePartnerBatch(batch.id, transfer, actorUserId);
+    notifyInBackground(sendBatchPayoutReceipt(batch.id));
+    return { state: 'paid' as const, batch: settled };
+  }
+  await prisma.partnerPayoutBatch.update({
+    where: { id: batch.id },
+    data: { transferCode: transfer.transfer_code },
+  });
+  return { state: 'processing' as const, batch };
+}
+
+/**
+ * Mark a batch FAILED so it shows up for a retry. Never touches a batch that is
+ * PAID or has moved on to another reference.
+ */
+async function failPartnerBatch(
+  batchId: string,
+  reference: string | null,
+  reason: string,
+  { transferIsDead = false }: { transferIsDead?: boolean } = {}
+) {
+  await prisma.partnerPayoutBatch.updateMany({
+    where: { id: batchId, reference, status: { not: 'PAID' } },
+    data: {
+      status: 'FAILED',
+      failureReason: reason.slice(0, 250),
+      ...(transferIsDead ? { reference: null } : {}),
+    },
+  });
 }
 
 /**
@@ -470,8 +665,9 @@ export async function settlePartnerBatch(
         status: 'PAID',
         paidAt: new Date(),
         payoutFailureReason: null,
+        // The transfer reference lives on the batch. `payoutReference` is unique
+        // per order, so copying it here fails for any batch of two or more.
         ...(transfer.transfer_code ? { payoutTransferCode: transfer.transfer_code } : {}),
-        ...(transfer.reference ? { payoutReference: transfer.reference } : {}),
       },
     });
 
@@ -496,9 +692,9 @@ export async function settlePartnerBatch(
 }
 
 /**
- * End-of-day run: build a batch for every partner with unpaid completed
- * orders and send each one. Failures are recorded per partner and never stop
- * the others.
+ * End-of-day run: pick up payouts an earlier run could not finish, then build
+ * and send a batch for every partner with unpaid completed orders. Failures are
+ * recorded per payout and never stop the others.
  */
 export async function runEndOfDayPayouts(day = new Date(), actorUserId?: string | null) {
   const batchDate = businessDay(day);
@@ -514,26 +710,71 @@ export async function runEndOfDayPayouts(day = new Date(), actorUserId?: string 
       partnerId: { not: null },
       status: 'PENDING',
       batchId: null,
+      payoutReference: null,
       order: { status: 'COMPLETED', updatedAt: { lt: nextDayStart(batchDate) } },
     },
     select: { partnerId: true },
     distinct: ['partnerId'],
   });
 
-  const result: BatchRunResult = { created: 0, paid: 0, processing: 0, skipped: 0, failed: 0 };
+  const result: BatchRunResult = {
+    created: 0,
+    paid: 0,
+    processing: 0,
+    skipped: 0,
+    failed: 0,
+    retried: 0,
+  };
+  const attempt = async (label: string, send: () => Promise<{ state: string }>) => {
+    try {
+      const sent = await send();
+      if (sent.state === 'paid' || sent.state === 'already-paid') result.paid += 1;
+      else result.processing += 1;
+    } catch (error) {
+      result.failed += 1;
+      console.error(`End-of-day payout failed for ${label}:`, error);
+    }
+  };
+
+  // Orders in an unpaid batch are invisible to the search for new work above,
+  // so unless they are retried here nothing would ever pay them.
+  const unfinishedBatches = await prisma.partnerPayoutBatch.findMany({
+    where: { status: { not: 'PAID' } },
+    select: { id: true },
+  });
+  const unfinishedSingles = await prisma.commission.findMany({
+    where: {
+      partnerId: { not: null },
+      status: 'PENDING',
+      batchId: null,
+      payoutReference: { not: null },
+    },
+    select: { orderId: true },
+  });
+  for (const { id } of unfinishedBatches) {
+    result.retried += 1;
+    await attempt(`batch ${id}`, () => sendPartnerBatch(id, actorUserId));
+  }
+  for (const { orderId } of unfinishedSingles) {
+    result.retried += 1;
+    await attempt(`order ${orderId}`, () =>
+      initiatePartnerPayout(orderId, actorUserId ?? undefined)
+    );
+  }
+  const alreadyTried = new Set(unfinishedBatches.map((batch) => batch.id));
 
   for (const { partnerId } of partnersWithWork) {
     if (!partnerId) continue;
     try {
       const batch = await buildPartnerBatch(partnerId, batchDate, actorUserId);
-      if (!batch) {
+      // Today's batch was already sent or retried: orders completed since then
+      // go into the next day's.
+      if (!batch || batch.status === 'PAID' || alreadyTried.has(batch.id)) {
         result.skipped += 1;
         continue;
       }
       result.created += 1;
-      const sent = await sendPartnerBatch(batch.id, actorUserId);
-      if (sent.state === 'paid' || sent.state === 'already-paid') result.paid += 1;
-      else result.processing += 1;
+      await attempt(`partner ${partnerId}`, () => sendPartnerBatch(batch.id, actorUserId));
     } catch (error) {
       result.failed += 1;
       console.error(`End-of-day payout failed for partner ${partnerId}:`, error);
@@ -554,8 +795,9 @@ export async function runEndOfDayPayouts(day = new Date(), actorUserId?: string 
  * attributable for the rare synchronous one.
  */
 export async function reconcileOpenBatches(actorUserId?: string | null) {
+  // FAILED is included: a transfer we lost contact with may have gone through.
   const open = await prisma.partnerPayoutBatch.findMany({
-    where: { status: { in: ['PROCESSING', 'PENDING'] }, reference: { not: null } },
+    where: { status: { not: 'PAID' }, reference: { not: null } },
     select: { id: true, reference: true },
   });
 
@@ -563,20 +805,13 @@ export async function reconcileOpenBatches(actorUserId?: string | null) {
   for (const batch of open) {
     if (!batch.reference) continue;
     try {
-      const verified = await verifyTransfer(batch.reference);
-      if (verified.data.status === 'success') {
-        await settlePartnerBatch(batch.id, verified.data, actorUserId ?? null);
-        void sendBatchPayoutReceipt(batch.id);
+      const check = await checkTransfer(batch.reference);
+      if (check.state === 'success') {
+        await settlePartnerBatch(batch.id, check.transfer, actorUserId ?? null);
+        notifyInBackground(sendBatchPayoutReceipt(batch.id));
         settled += 1;
-      } else if (verified.data.status === 'failed' || verified.data.status === 'reversed') {
-        await prisma.partnerPayoutBatch.update({
-          where: { id: batch.id },
-          data: {
-            status: 'FAILED',
-            failureReason: verified.data.status,
-            reference: null,
-          },
-        });
+      } else if (check.state === 'dead') {
+        await failPartnerBatch(batch.id, batch.reference, check.reason, { transferIsDead: true });
       }
     } catch (error) {
       console.error(`Batch reconcile failed for ${batch.id}:`, error);

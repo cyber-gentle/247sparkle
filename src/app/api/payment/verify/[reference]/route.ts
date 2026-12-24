@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyPayment } from '@/lib/paystack';
 import { confirmOrderPayment } from '@/lib/payments';
 import { getCustomerOrderStatus } from '@/lib/customer-order-status';
+import { findOrderIdForPaymentReference } from '@/lib/payment-attempts';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
@@ -45,17 +46,20 @@ export async function POST(
 
     const { reference } = await params;
 
-    // Find order by Paystack reference
-    const order = await prisma.order.findUnique({
-      where: { paystackReference: reference },
-      include: {
-        customer: {
-          select: {
-            userId: true,
+    // Find the order, including by a reference a payment retry has replaced.
+    const orderId = await findOrderIdForPaymentReference(reference);
+    const order = orderId
+      ? await prisma.order.findUnique({
+          where: { id: orderId },
+          include: {
+            customer: {
+              select: {
+                userId: true,
+              },
+            },
           },
-        },
-      },
-    });
+        })
+      : null;
 
     if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });

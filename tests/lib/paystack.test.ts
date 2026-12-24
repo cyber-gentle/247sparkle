@@ -11,11 +11,35 @@ vi.mock('axios', () => ({
   },
 }));
 
-import { getNigerianBanks, initializePayment, verifyPayment } from '../../src/lib/paystack';
+import {
+  getNigerianBanks,
+  initializePayment,
+  verifyPayment,
+  verifyTransfer,
+} from '../../src/lib/paystack';
+import { isPaystackNotFound } from '../../src/lib/paystack-errors';
 
 describe('Paystack client boundary', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('tells "no such reference" apart from every other failure', async () => {
+    const fail = (error: object) => {
+      paystackHttp.get.mockRejectedValueOnce(Object.assign(new Error('request failed'), error));
+      return verifyTransfer('ref').catch((e) => isPaystackNotFound(e));
+    };
+    const reply = (status: number, message: string) => ({
+      response: { status, data: { message } },
+    });
+
+    expect(await fail(reply(404, 'Transfer not found'))).toBe(true);
+    expect(await fail(reply(400, 'Transaction reference not found.'))).toBe(true);
+    // Treating any of these as "never sent" could pay someone twice.
+    expect(await fail({})).toBe(false); // timeout
+    expect(await fail({ response: { status: 404, data: '<html>' } })).toBe(false);
+    expect(await fail(reply(401, 'Invalid key'))).toBe(false);
+    expect(await fail(reply(500, 'Resource not found'))).toBe(false);
   });
 
   it('queries Paystack using its Nigeria country filter', async () => {

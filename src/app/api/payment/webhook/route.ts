@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import prisma from '@/lib/db';
 import { confirmOrderPayment } from '@/lib/payments';
-import { markPayoutPaid } from '@/lib/partner-payouts';
+import { findOrderIdForPaymentReference } from '@/lib/payment-attempts';
+import { applyTransferEvent } from '@/lib/partner-payouts';
 
 // Paystack webhook — the source of truth for payment confirmation.
 // Paystack signs the raw request body with HMAC-SHA512 using the secret key
@@ -56,22 +57,10 @@ export async function POST(request: NextRequest) {
     event.data?.reference
   ) {
     try {
-      const payout = await prisma.commission.findUnique({
-        where: { payoutReference: event.data.reference },
-      });
-      if (payout && payout.status !== 'PAID') {
-        if (event.event === 'transfer.success') {
-          await markPayoutPaid(payout.id, {
-            reference: event.data.reference,
-            transfer_code: event.data.transfer_code,
-          });
-        } else {
-          await prisma.commission.update({
-            where: { id: payout.id },
-            data: { payoutFailureReason: event.event.replace('transfer.', '') },
-          });
-        }
-      }
+      await applyTransferEvent(
+        event.event.replace('transfer.', '') as 'success' | 'failed' | 'reversed',
+        { reference: event.data.reference, transfer_code: event.data.transfer_code }
+      );
     } catch (error) {
       console.error('Transfer webhook processing error:', error);
       return NextResponse.json({ error: 'Internal error' }, { status: 500 });
@@ -86,9 +75,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const order = await prisma.order.findUnique({
-      where: { paystackReference: event.data.reference },
-    });
+    const orderId = await findOrderIdForPaymentReference(event.data.reference);
+    const order = orderId ? await prisma.order.findUnique({ where: { id: orderId } }) : null;
 
     if (!order) {
       // Unknown reference — acknowledge (200) so Paystack stops retrying,
@@ -97,10 +85,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ received: true }, { status: 200 });
     }
 
-    if (order.paymentStatus === 'PAID') {
-      return NextResponse.json({ received: true }, { status: 200 });
-    }
-
+    // An order that is already PAID still goes through: a repeat of the same
+    // event is a no-op there, and a second, different payment gets flagged.
     const result = await confirmOrderPayment(
       order,
       {

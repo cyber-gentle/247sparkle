@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { paystackError } from '@/lib/paystack-errors';
 
 const PAYSTACK_BASE_URL = 'https://api.paystack.co';
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
@@ -30,7 +31,15 @@ export interface VerifyPaymentResponse {
     amount: number;
     currency?: string;
     paid_at: string;
-    status: 'success' | 'failed' | 'abandoned' | 'pending' | 'ongoing' | 'processing';
+    status:
+      | 'success'
+      | 'failed'
+      | 'abandoned'
+      | 'reversed'
+      | 'pending'
+      | 'ongoing'
+      | 'processing'
+      | 'queued';
     customer: {
       id: number;
       email: string;
@@ -102,7 +111,7 @@ export async function verifyPayment(reference: string): Promise<VerifyPaymentRes
     );
     return response.data;
   } catch (error: any) {
-    throw new Error(`Failed to verify payment: ${error.response?.data?.message || error.message}`);
+    throw paystackError('Failed to verify payment', error);
   }
 }
 
@@ -180,7 +189,16 @@ export interface CreateTransferRecipientResponse {
 export interface TransferRecord {
   reference: string;
   transfer_code: string;
-  status: 'pending' | 'success' | 'failed' | 'reversed' | 'otp' | 'blocked';
+  status:
+    | 'pending'
+    | 'success'
+    | 'failed'
+    | 'reversed'
+    | 'otp'
+    | 'blocked'
+    | 'rejected'
+    | 'abandoned'
+    | 'received';
   amount: number;
   reason?: string;
   recipient: string;
@@ -262,7 +280,7 @@ export async function verifyTransfer(referenceOrCode: string): Promise<VerifyTra
     );
     return response.data;
   } catch (error: any) {
-    throw new Error(`Failed to verify transfer: ${error.response?.data?.message || error.message}`);
+    throw paystackError('Failed to verify transfer', error);
   }
 }
 
