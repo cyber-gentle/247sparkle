@@ -57,7 +57,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         {
           error: order.cancellation
             ? 'You already have a request for this order'
-            : 'This order cannot be changed here',
+            : ['COMPLETED', 'CANCELLED'].includes(order.status)
+              ? 'This order cannot be changed here'
+              : 'Work on this order has started, so it can no longer be cancelled or refunded',
         },
         { status: 409 }
       );

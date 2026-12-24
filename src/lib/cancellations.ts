@@ -19,11 +19,15 @@ export const NO_OPEN_REQUEST: Prisma.OrderWhereInput = {
   ],
 };
 
+/** Nothing has been collected and nobody is on site, so stopping strands nothing. */
+export const NOT_STARTED_STATUSES = ['PAID_UNASSIGNED', 'RIDER_ASSIGNED', 'SCHEDULED'];
+
 export type CustomerRequestOption = 'CHANGE' | 'REPORT_PROBLEM' | null;
 
 /**
- * What a customer can ask for: cancel or refund an order in progress, or report
- * a problem with a finished one. One request per order, except that a request
+ * What a customer can ask for: cancel or refund an order until we have their
+ * items (or the team has started on site), or report a problem with a finished
+ * one. In between there is no refund, as the Payment & Refund Terms say. One request per order, except that a request
  * declined while the order was in progress does not stop them reporting a
  * problem with the result.
  */
@@ -34,7 +38,10 @@ export function customerRequestOption(order: {
   cancellation?: { status: string; createdAt: Date } | null;
 }): CustomerRequestOption {
   if (order.status === 'CANCELLED') return null;
-  if (order.status !== 'COMPLETED') return order.cancellation ? null : 'CHANGE';
+  if (order.status !== 'COMPLETED') {
+    const notStarted = order.status === 'PENDING' || NOT_STARTED_STATUSES.includes(order.status);
+    return notStarted && !order.cancellation ? 'CHANGE' : null;
+  }
   if (order.paymentStatus !== 'PAID') return null;
   const previous = order.cancellation;
   if (!previous) return 'REPORT_PROBLEM';
@@ -42,6 +49,3 @@ export function customerRequestOption(order: {
     ? 'REPORT_PROBLEM'
     : null;
 }
-
-/** Nothing has been collected and nobody is on site, so stopping strands nothing. */
-export const NOT_STARTED_STATUSES = ['PAID_UNASSIGNED', 'RIDER_ASSIGNED', 'SCHEDULED'];

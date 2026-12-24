@@ -82,7 +82,7 @@ describe('FAQ content accuracy', () => {
   it('describes the actual cancellation/refund terms rather than inventing them', () => {
     const refundFaq = ALL_FAQS.find((f) => f.id === 'faq-cancel-refund');
     expect(refundFaq?.answer).toContain('3–5 working days');
-    expect(refundFaq?.answer).toContain('pickup and delivery charges are non-refundable');
+    expect(refundFaq?.answer).toContain('until your items are collected');
   });
 
   it('does not claim a service area beyond Otukpo', () => {

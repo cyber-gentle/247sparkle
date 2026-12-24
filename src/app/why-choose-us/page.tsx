@@ -57,7 +57,7 @@ const DIFFERENTIATORS = [
   {
     icon: ClipboardCheck,
     title: 'You can see where your order is',
-    body: 'Your order page tracks each stage — rider assigned, picked up, in cleaning, out for delivery, completed — and shows your rider’s name with a call button. No wondering where your clothes are.',
+    body: 'Your order page shows when your order is in progress and when it is delivered, and gives your rider’s name with a call button.',
   },
   {
     icon: Headset,

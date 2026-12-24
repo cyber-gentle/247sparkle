@@ -486,6 +486,14 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
         )}
 
         {/* Cancellation / refund request */}
+        {!order.requestOption &&
+          !order.cancellation &&
+          !['DELIVERED', 'COLLECTED', 'COMPLETED', 'CANCELLED'].includes(order.status) && (
+            <p className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-600 sm:p-8">
+              Work on this order has started, so it can no longer be cancelled or refunded. If
+              something is wrong when it is finished, you can report it here.
+            </p>
+          )}
         {(order.requestOption || order.cancellation) && (
           <div className="mb-6 rounded-2xl border border-gray-200 bg-white p-5 sm:p-8">
             {order.cancellation && !order.requestOption ? (

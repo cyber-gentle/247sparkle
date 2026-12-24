@@ -25,7 +25,7 @@ const PRINCIPLES = [
   },
   {
     title: 'You get proof',
-    body: 'A receipt for every payment, an order page that shows each stage, and a fumigation certificate that can be verified online.',
+    body: 'A receipt for every payment, an order page you can check at any time, and a fumigation certificate that can be verified online.',
   },
   {
     title: 'Local by design',
@@ -77,7 +77,7 @@ export default function AboutPage() {
               </p>
               <p>
                 Every payment goes through Paystack, every order gives you a receipt, and you can
-                follow each stage of a laundry order from pickup to delivery on your order page.
+                follow a laundry order on your order page, with your rider’s name and a call button.
               </p>
               <p className="font-semibold text-[#1A0A5E]">{SITE.closingLine}</p>
 

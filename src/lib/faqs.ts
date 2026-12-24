@@ -55,7 +55,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: 'faq-cancel-refund',
         question: 'Can I cancel an order or get a refund?',
         answer:
-          'Yes. You can request a cancellation or refund from your order page while the order is still active, and report a problem there once it is finished. Our team reviews every request. Where a service cannot be rendered, the service fee is refunded within 3–5 working days; pickup and delivery charges are non-refundable where they have already been provided or incurred, and partially completed services are not refunded.',
+          'You can request a cancellation or refund from your order page until your items are collected. Once we have your items, or our team has started work at your property, the order cannot be cancelled or refunded. If we cannot carry out the service, we refund you within 3–5 working days. If something is wrong with a finished order, report it from your order page.',
         link: { label: 'Read the Payment & Refund Terms', href: '/policies#payment-refund' },
       },
     ],
@@ -74,7 +74,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: 'faq-items-safety',
         question: 'What happens if something is damaged or lost?',
         answer:
-          'Items in our care are covered by our insurance policy. If something goes wrong, call or message us on WhatsApp and we will resolve it under that cover.',
+          'Items in our care are covered by our insurance policy. Report the problem from your order page once the order is finished, or call or message us on WhatsApp, and we will resolve it under that cover.',
       },
       {
         id: 'faq-fumigation-cert',

@@ -81,7 +81,7 @@ export default function PoliciesPage() {
                 </p>
                 <p>
                   You can follow your order on your order page. Cancellation and refund requests are
-                  made from the order page while the order is still active, and a problem with a
+                  made from the order page before your items are collected, and a problem with a
                   finished order is reported there too; our team reviews every request and responds
                   on the order.
                 </p>
@@ -89,7 +89,7 @@ export default function PoliciesPage() {
             </div>
           </section>
 
-          {/* Payment & Refund Terms — owner's own terms, published verbatim */}
+          {/* Payment & Refund Terms — the owner's terms; change only with their approval */}
           <section id="payment-refund" className="public-card public-card-accent mb-6 scroll-mt-28">
             <div className="public-card-body">
               <div className="mb-4 flex items-center gap-3">
@@ -103,9 +103,9 @@ export default function PoliciesPage() {
 
               <ol className="space-y-4 text-sm leading-relaxed text-slate-700">
                 <li>
-                  <span className="font-bold text-[#1A0A5E]">1. Payment:</span> All service fees,
-                  including applicable pickup and delivery charges, must be paid in full through the
-                  247 Sparkle website at the time of placing a service request.
+                  <span className="font-bold text-[#1A0A5E]">1. Payment:</span> All service fees
+                  must be paid in full through the 247 Sparkle website at the time of placing a
+                  service request. Pickup and delivery are included in the price.
                 </li>
                 <li>
                   <span className="font-bold text-[#1A0A5E]">
@@ -116,16 +116,20 @@ export default function PoliciesPage() {
                   within 3–5 working days.
                 </li>
                 <li>
-                  <span className="font-bold text-[#1A0A5E]">
-                    3. Pickup &amp; Delivery Charges:
-                  </span>{' '}
-                  Refunds shall apply only to the unrendered service fee. Pickup and delivery
-                  charges are non-refundable, where such services have been provided or incurred.
+                  <span className="font-bold text-[#1A0A5E]">3. Cancellation:</span> An order may be
+                  cancelled for a full refund until the items have been collected by a rider or
+                  received by a partner shop or, for a service at your property, until the work has
+                  started. After that, no refund shall be issued for a cancellation.
                 </li>
                 <li>
                   <span className="font-bold text-[#1A0A5E]">4. Partially Completed Services:</span>{' '}
                   Where a service has been partially completed and the client chooses not to wait
                   for completion, no refund shall be issued.
+                </li>
+                <li>
+                  <span className="font-bold text-[#1A0A5E]">5. Damaged or Lost Items:</span> Items
+                  in our care are covered by our insurance policy. Report a problem from your order
+                  page once the order is finished, or contact us, and we will put it right.
                 </li>
               </ol>
 
