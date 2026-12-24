@@ -79,8 +79,9 @@ the database already contains, because there is no history to read. To answer:
    `npx prisma migrate diff --from-url "$DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --script`
    An empty result means every schema change is in. Migrations that only change
    data do not show up there, so check those by hand:
-   `20261209_quotation_status_uppercase`, `20261215_dropoff_inflight_rider_orders`
-   and `20261216_clear_rider_locations`. All three are safe to run again.
+   `20261209_quotation_status_uppercase`, `20261215_dropoff_inflight_rider_orders`,
+   `20261216_clear_rider_locations` and `20261224_clear_identity_photo_links`. All
+   four are safe to run again.
 3. Set `MIGRATE_BASELINE_THROUGH` in Render to that migration's name and deploy.
    Every migration up to it is recorded as applied, and later ones are run.
 4. Remove the variable once the release succeeds.

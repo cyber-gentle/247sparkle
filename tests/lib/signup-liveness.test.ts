@@ -10,11 +10,6 @@ vi.mock('@/lib/dojah', () => ({
   verifyNinWithSelfie: vi.fn(),
 }));
 
-vi.mock('@/lib/cloudinary', () => ({
-  isCloudinaryConfigured: vi.fn(() => true),
-  uploadImageBuffer: vi.fn(),
-}));
-
 // A 1x1 JPEG header is enough for decodeImageBase64 to recognise the type.
 const JPEG_BASE64 =
   'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRof' +
@@ -22,13 +17,11 @@ const JPEG_BASE64 =
   'AAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
 
 import { isDojahConfigured, verifyNinWithSelfie } from '@/lib/dojah';
-import { isCloudinaryConfigured, uploadImageBuffer } from '@/lib/cloudinary';
 import {
   checkSignupLiveness,
   isProviderFault,
   noteSignupAttempt,
   resetSignupAttempts,
-  storeSignupSelfie,
 } from '@/lib/signup-liveness';
 
 describe('partner signup liveness', () => {
@@ -36,7 +29,6 @@ describe('partner signup liveness', () => {
     vi.clearAllMocks();
     resetSignupAttempts();
     vi.mocked(isDojahConfigured).mockReturnValue(true);
-    vi.mocked(isCloudinaryConfigured).mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -166,45 +158,6 @@ describe('partner signup liveness', () => {
       expect(isProviderFault('NAME_MISMATCH: registry says "Someone Else"')).toBe(false);
       expect(isProviderFault('NO_RECORD')).toBe(false);
       expect(isProviderFault(undefined)).toBe(false);
-    });
-  });
-
-  describe('storing the selfie', () => {
-    it('stores the captured frame and returns the CDN URL', async () => {
-      vi.mocked(uploadImageBuffer).mockResolvedValue({
-        url: 'https://res.cloudinary.com/demo/image/upload/v1/partner.jpg',
-        publicId: 'partner',
-        simulated: false,
-      });
-
-      const url = await storeSignupSelfie(JPEG_BASE64);
-
-      expect(url).toBe('https://res.cloudinary.com/demo/image/upload/v1/partner.jpg');
-      expect(uploadImageBuffer).toHaveBeenCalledWith(
-        expect.any(Buffer),
-        expect.objectContaining({ folder: '247sparkle/partners/signup-selfies' })
-      );
-    });
-
-    it('returns null rather than writing a data URI into a URL column', async () => {
-      vi.mocked(uploadImageBuffer).mockResolvedValue({
-        url: 'data:image/jpeg;base64,abc',
-        publicId: 'simulated',
-        simulated: true,
-      });
-
-      expect(await storeSignupSelfie(JPEG_BASE64)).toBeNull();
-    });
-
-    it('returns null for something that is not an image at all', async () => {
-      expect(await storeSignupSelfie('data:image/jpeg;base64,bm90YW5pbWFnZQ==')).toBeNull();
-      expect(uploadImageBuffer).not.toHaveBeenCalled();
-    });
-
-    it('does not throw when storage fails, because signup must continue', async () => {
-      vi.mocked(uploadImageBuffer).mockRejectedValue(new Error('cloudinary down'));
-
-      await expect(storeSignupSelfie(JPEG_BASE64)).resolves.toBeNull();
     });
   });
 });

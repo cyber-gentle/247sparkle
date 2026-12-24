@@ -4,12 +4,7 @@ import prisma from '@/lib/db';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
 import { partnerSignupRequestSchema } from '@/lib/provider-signup-validation';
 import { verifyCompany } from '@/lib/dojah';
-import {
-  checkSignupLiveness,
-  isProviderFault,
-  noteSignupAttempt,
-  storeSignupSelfie,
-} from '@/lib/signup-liveness';
+import { checkSignupLiveness, isProviderFault, noteSignupAttempt } from '@/lib/signup-liveness';
 import { normalizePhone, tryFingerprintNin } from '@/lib/identity';
 import {
   DUPLICATE_ACCOUNT_MESSAGE,
@@ -109,8 +104,6 @@ export async function POST(request: NextRequest) {
     // Hash password
     const passwordHash = await hash(validatedData.password, 12);
 
-    const selfieUrl = await storeSignupSelfie(validatedData.selfie, 'partners');
-
     const user = await prisma.user.create({
       data: {
         fullName: validatedData.businessName,
@@ -124,8 +117,6 @@ export async function POST(request: NextRequest) {
           create: {
             businessName: validatedData.businessName,
             ownerName: validatedData.ownerName,
-            ownerPhotoUrl: selfieUrl,
-            selfieUrl,
             faceMatchScore: liveness.score ?? null,
             livenessStatus,
             livenessReason,

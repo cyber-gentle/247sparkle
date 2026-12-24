@@ -19,6 +19,10 @@ import { decodeImageBase64 } from '@/lib/image-bytes';
 const LIVE_BASE = 'https://api.dojah.io';
 const SANDBOX_BASE = 'https://sandbox.dojah.io';
 
+/** A stuck lookup must not hang a signup. The selfie check sends and compares photos. */
+const LOOKUP_TIMEOUT_MS = 15_000;
+const SELFIE_TIMEOUT_MS = 45_000;
+
 /** Sandbox is the default: running against live burns wallet credit. */
 function baseUrl(): string {
   const configured = process.env.DOJAH_BASE_URL?.trim();
@@ -64,6 +68,7 @@ async function dojahGet<T>(path: string, params: Record<string, string>): Promis
         Authorization: secret,
         Accept: 'application/json',
       },
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
     });
   } catch (error) {
     logger.error('dojah_network_error', { path, error });
@@ -100,6 +105,13 @@ async function dojahGet<T>(path: string, params: Record<string, string>): Promis
 
 export type DojahResult<T> =
   { found: true; entity: T | undefined } | { found: false; reason: string };
+
+/** Credit left for live checks, in naira. Null when Dojah will not say. */
+export async function dojahBalance(): Promise<number | null> {
+  const result = await dojahGet<{ wallet_balance?: string | number }>('/api/v1/balance', {});
+  const balance = result.found ? Number(result.entity?.wallet_balance ?? NaN) : NaN;
+  return Number.isFinite(balance) ? balance : null;
+}
 
 // ---------------------------------------------------------------- name matching
 
@@ -322,8 +334,6 @@ export type NinSelfieResult = {
   score?: number;
   reason?: string;
   fullName?: string;
-  /** Base64 photo from the registry, when Dojah returns one. */
-  photo?: string;
 };
 
 /**
@@ -378,6 +388,7 @@ export async function verifyNinWithSelfie(input: {
         // Below Dojah's 90 default: the banding above is the real decision.
         threshold: LIVENESS_REVIEW_SCORE,
       }),
+      signal: AbortSignal.timeout(SELFIE_TIMEOUT_MS),
     });
   } catch (error) {
     logger.error('dojah_nin_selfie_network_error', { error });
@@ -426,10 +437,18 @@ export async function verifyNinWithSelfie(input: {
       score,
       fullName,
       reason: `NAME_MISMATCH: registry says "${fullName}"`,
-      photo:
-        typeof (entity as { image?: string }).image === 'string'
-          ? (entity as { image?: string }).image
-          : undefined,
+    };
+  }
+
+  // With no name on the record there is nothing to say whose NIN it is, so a
+  // matching face is not enough by itself.
+  if (input.claimedName && !fullName && score >= LIVENESS_REVIEW_SCORE) {
+    return {
+      band: 'REVIEW',
+      verified: false,
+      score,
+      reason:
+        'The face matches, but no name came back for this NIN, so a person has to check the ID.',
     };
   }
 
@@ -440,10 +459,6 @@ export async function verifyNinWithSelfie(input: {
       verified: true,
       score,
       fullName,
-      photo:
-        typeof (entity as { image?: string }).image === 'string'
-          ? (entity as { image?: string }).image
-          : undefined,
     };
   }
 
@@ -455,10 +470,6 @@ export async function verifyNinWithSelfie(input: {
       score,
       fullName,
       reason: `Borderline face match (${score.toFixed(0)}/100) — needs a human look`,
-      photo:
-        typeof (entity as { image?: string }).image === 'string'
-          ? (entity as { image?: string }).image
-          : undefined,
     };
   }
 

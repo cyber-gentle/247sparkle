@@ -24,24 +24,24 @@ services:
         generateValue: true
       - key: NEXT_PUBLIC_SITE_URL
         sync: false
-      - key: NEXT_PUBLIC_API_URL
-        sync: false
       - key: NEXT_PUBLIC_SUPPORT_PHONE
         sync: false
       - key: PAYSTACK_SECRET_KEY
         sync: false
-      - key: PAYSTACK_PUBLIC_KEY
       - key: CRON_SECRET
         sync: false
-      - key: SUPABASE_URL
+      - key: DOJAH_APP_ID
         sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
+      - key: DOJAH_SECRET_KEY
         sync: false
-      - key: CLOUDINARY_CLOUD_NAME
+      # Must be "live", or identity checks are only simulated.
+      - key: DOJAH_ENV
         sync: false
-      - key: CLOUDINARY_API_KEY
+      - key: ADMIN_ALERT_EMAIL
         sync: false
-      - key: CLOUDINARY_API_SECRET
+      - key: LEAD_ALERT_EMAIL
+        sync: false
+      - key: BREVO_API_KEY
         sync: false
       - key: RESEND_API_KEY
         sync: false
@@ -50,8 +50,6 @@ services:
       - key: SEED_ADMIN_EMAIL
         value: admin@247sparkle.com
       - key: SEED_ADMIN_PASSWORD
-        sync: false
-      - key: NEXT_PUBLIC_GOOGLE_MAPS_API_KEY
         sync: false
 
 # Scheduled jobs run from .github/workflows/partner-crons.yml.

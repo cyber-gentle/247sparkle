@@ -4,8 +4,15 @@ import { paystackError } from '@/lib/paystack-errors';
 const PAYSTACK_BASE_URL = 'https://api.paystack.co';
 const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
 
+/**
+ * Give up on a stuck call. This never causes a second charge or transfer: both
+ * are sent under a reference that is looked up before anything is sent again.
+ */
+const TIMEOUT_MS = 30_000;
+
 const paystackAPI = axios.create({
   baseURL: PAYSTACK_BASE_URL,
+  timeout: TIMEOUT_MS,
   headers: {
     Authorization: `Bearer ${PAYSTACK_SECRET_KEY}`,
     'Content-Type': 'application/json',
@@ -112,6 +119,25 @@ export async function verifyPayment(reference: string): Promise<VerifyPaymentRes
     return response.data;
   } catch (error: any) {
     throw paystackError('Failed to verify payment', error);
+  }
+}
+
+/** Which Paystack account the key belongs to: real money, or test. */
+export function paystackMode(): 'live' | 'test' | 'none' {
+  const key = process.env.PAYSTACK_SECRET_KEY?.trim();
+  if (!key) return 'none';
+  return key.startsWith('sk_live_') ? 'live' : 'test';
+}
+
+/** What is available to pay shops with. */
+export async function getBalanceKobo(): Promise<number> {
+  try {
+    const response = await paystackAPI.get<{ data: { currency: string; balance: number }[] }>(
+      '/balance'
+    );
+    return response.data.data.find((entry) => entry.currency === 'NGN')?.balance ?? 0;
+  } catch (error: any) {
+    throw new Error(`Failed to read balance: ${error.response?.data?.message || error.message}`);
   }
 }
 

@@ -41,7 +41,6 @@ export async function GET(request: NextRequest) {
         email: partner.user.email,
         phone: partner.user.phone,
         address: partner.address,
-        ownerPhotoUrl: partner.ownerPhotoUrl,
         openingTime: partner.openingTime,
         closingTime: partner.closingTime,
         daysOfOpening: partner.daysOfOpening ? JSON.parse(partner.daysOfOpening) : [],

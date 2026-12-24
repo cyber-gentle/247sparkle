@@ -173,9 +173,7 @@ export default function IdentityCapture({
           <ShieldCheck className="mt-0.5 shrink-0 text-green-600" size={22} />
           <div>
             <p className="font-bold text-green-900">Identity verified</p>
-            <p className="mt-1 text-sm text-green-800">
-              Your identity has been confirmed. Customers see your NIMC photo when you arrive.
-            </p>
+            <p className="mt-1 text-sm text-green-800">Your identity has been confirmed.</p>
           </div>
         </div>
       </div>
@@ -363,8 +361,8 @@ export default function IdentityCapture({
         </button>
 
         <p className="text-[11px] leading-relaxed text-slate-500">
-          We keep the result and the official photo; the photo you take is not stored.{' '}
-          <Link href="/privacy" className="font-semibold text-[#1A0A5E] underline">
+          Dojah compares your photo with your NIN record. We keep the result, not the photo.{' '}
+          <Link href="/policies" className="font-semibold text-[#1A0A5E] underline">
             Privacy notice
           </Link>
         </p>
