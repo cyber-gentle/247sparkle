@@ -9,9 +9,6 @@ vi.mock('@/lib/db', () => ({ default: db }));
 const logger = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/logger', () => ({ logger }));
 
-const uploadImageBuffer = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/cloudinary', () => ({ uploadImageBuffer }));
-
 import {
   MAX_ATTEMPTS_PER_DAY,
   resetRiderAttempts,
@@ -138,7 +135,7 @@ describe('rider NIN + selfie verification', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/kyc/nin/verify');
   });
 
-  it('stores the NIMC photo as a Cloudinary URL, not inline bytes', async () => {
+  it('keeps the result, never the registry photo or the selfie', async () => {
     db.rider.findUnique.mockResolvedValue(rider());
     vi.stubGlobal(
       'fetch',
@@ -148,85 +145,22 @@ describe('rider NIN + selfie verification', () => {
           jsonResponse({ entity: { ...ninEntity(90).entity, image: REGISTRY_PHOTO } })
         )
     );
-    uploadImageBuffer.mockResolvedValue({
-      url: 'https://res.cloudinary.com/demo/image/upload/riders/musa.jpg',
-      publicId: 'riders/musa',
-      simulated: false,
-    });
-
-    await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
-
-    // The rider row points at an image; it does not contain one.
-    expect(db.rider.update).toHaveBeenLastCalledWith({
-      where: { id: 'r1' },
-      data: { facePhotoUrl: 'https://res.cloudinary.com/demo/image/upload/riders/musa.jpg' },
-    });
-  });
-
-  it('passes the detected media type through to storage', async () => {
-    db.rider.findUnique.mockResolvedValue(rider());
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          jsonResponse({ entity: { ...ninEntity(90).entity, image: REGISTRY_PHOTO } })
-        )
-    );
-    uploadImageBuffer.mockResolvedValue({
-      url: 'https://res.cloudinary.com/demo/x.jpg',
-      publicId: 'x',
-      simulated: false,
-    });
-
-    await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
-
-    expect(uploadImageBuffer).toHaveBeenCalledWith(
-      expect.any(Buffer),
-      expect.objectContaining({ folder: '247sparkle/riders', contentType: 'image/jpeg' })
-    );
-  });
-
-  it('a storage failure leaves the rider verified without an avatar', async () => {
-    db.rider.findUnique.mockResolvedValue(rider());
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          jsonResponse({ entity: { ...ninEntity(90).entity, image: REGISTRY_PHOTO } })
-        )
-    );
-    uploadImageBuffer.mockRejectedValue(new Error('cloudinary down'));
 
     const result = await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
 
-    // The identity check stands: a missing avatar is not a failed check.
     expect(result.status).toBe('VERIFIED');
     expect(db.rider.update).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalled();
+    expect(JSON.stringify([result, db.rider.update.mock.calls])).not.toContain(JPEG);
   });
 
-  it('never stores the dev data-URI fallback', async () => {
+  it('asks a human when the face matches but no name came back', async () => {
     db.rider.findUnique.mockResolvedValue(rider());
-    vi.stubGlobal(
-      'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          jsonResponse({ entity: { ...ninEntity(90).entity, image: REGISTRY_PHOTO } })
-        )
-    );
-    uploadImageBuffer.mockResolvedValue({
-      url: 'data:image/jpeg;base64,' + 'C'.repeat(500),
-      publicId: 'simulated_1',
-      simulated: true,
-    });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(ninEntity(95, '', ''))));
 
-    await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
+    const result = await verifyRiderIdentity('u1', { nin: NIN, selfieBase64: SELFIE });
 
-    expect(db.rider.update).toHaveBeenCalledTimes(1);
-    expect(db.rider.update.mock.calls[0][0].data).not.toHaveProperty('facePhotoUrl');
+    expect(result.status).toBe('PENDING_REVIEW');
+    expect(db.rider.update.mock.calls[0][0].data.ninVerifiedAt).toBeNull();
   });
 
   it('stops a rider burning the wallet after the daily cap', async () => {

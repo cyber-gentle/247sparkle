@@ -183,7 +183,6 @@ describe('provider signup submission safeguards', () => {
         email: 'partner@example.com',
         phone: '08012345678',
         address: '1 Main Street, Otukpo',
-        ownerPhotoUrl: 'https://res.cloudinary.com/demo/image/upload/v1/owner.jpg',
         openingTime: '08:00',
         closingTime: '17:00',
         password: 'password123',

@@ -18,7 +18,6 @@ const liveness = vi.hoisted(() => ({
   checkSignupLiveness: vi.fn(),
   isProviderFault: vi.fn(() => false),
   noteSignupAttempt: vi.fn(() => ({ allowed: true })),
-  storeSignupSelfie: vi.fn().mockResolvedValue(null),
   resetSignupAttempts: vi.fn(),
 }));
 

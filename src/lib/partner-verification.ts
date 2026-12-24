@@ -1,21 +1,23 @@
 import prisma from '@/lib/db';
 import { logger } from '@/lib/logger';
-import { isDojahConfigured, verifyCompany, verifyPerson } from '@/lib/dojah';
+import { isDojahConfigured, verifyCompany } from '@/lib/dojah';
 
 export type VerifyPartnerResult = {
-  status: 'VERIFIED' | 'FAILED';
+  status: 'VERIFIED' | 'PENDING_REVIEW' | 'FAILED';
   reason?: string;
   companyName?: string;
-  verifiedName?: string;
 };
 
 /**
- * Run the registry checks for a partner and record the outcome.
+ * Re-check a partner's business and record the outcome, which the approval gate
+ * reads.
  *
- * Partner = business + owner, so it takes both a CAC lookup and a NIMC lookup.
- * The result is written to the partner row and is what the approval gate
- * reads. This never throws — a provider outage records FAILED with the reason,
- * because an admin needs to see *why* rather than a blank error page.
+ * A partner is a business and its owner, so both must have passed. The owner's
+ * check needs their live face and happens only at signup; this can repeat the
+ * CAC lookup, but it must never turn an owner who failed into a verified one.
+ *
+ * Never throws: a provider outage records FAILED with the reason, because an
+ * admin needs to see why rather than a blank error page.
  */
 export async function verifyPartner(partnerId: string): Promise<VerifyPartnerResult> {
   const partner = await prisma.partner.findUnique({
@@ -25,7 +27,8 @@ export async function verifyPartner(partnerId: string): Promise<VerifyPartnerRes
       businessName: true,
       ownerName: true,
       cacNumber: true,
-      user: { select: { fullName: true } },
+      livenessStatus: true,
+      livenessReason: true,
     },
   });
 
@@ -58,17 +61,35 @@ export async function verifyPartner(partnerId: string): Promise<VerifyPartnerRes
     });
   }
 
-  // 2. The owner. A partner has no NIN on file yet, so verification of the
-  //    person waits for one; the business check alone is not enough to approve.
   logger.info('dojah_partner_business_verified', { partnerId });
 
-  return record(partnerId, {
-    status: 'VERIFIED',
-    companyName: company.companyName,
-  });
+  // 2. The owner, from signup.
+  if (partner.livenessStatus !== 'VERIFIED') {
+    return record(
+      partnerId,
+      {
+        status: partner.livenessStatus === 'PENDING_REVIEW' ? 'PENDING_REVIEW' : 'FAILED',
+        reason: `The business is registered, but the owner has not passed the live identity check${
+          partner.livenessReason ? ` (${partner.livenessReason})` : ''
+        }`,
+        companyName: company.companyName,
+      },
+      { businessVerified: true }
+    );
+  }
+
+  return record(
+    partnerId,
+    { status: 'VERIFIED', companyName: company.companyName },
+    { businessVerified: true }
+  );
 }
 
-async function record(partnerId: string, result: VerifyPartnerResult) {
+async function record(
+  partnerId: string,
+  result: VerifyPartnerResult,
+  { businessVerified = false }: { businessVerified?: boolean } = {}
+) {
   try {
     await prisma.partner.update({
       where: { id: partnerId },
@@ -76,56 +97,11 @@ async function record(partnerId: string, result: VerifyPartnerResult) {
         verificationStatus: result.status,
         verificationReason: result.reason ?? null,
         cacCompanyName: result.companyName ?? undefined,
-        cacVerifiedAt: result.status === 'VERIFIED' ? new Date() : null,
+        cacVerifiedAt: businessVerified ? new Date() : null,
       },
     });
   } catch (error) {
     logger.error('partner_verification_write_failed', { partnerId, error });
-  }
-  return result;
-}
-
-/**
- * Verify a rider against NIMC.
- */
-export async function verifyRider(riderId: string, nin: string): Promise<VerifyPartnerResult> {
-  const rider = await prisma.rider.findUnique({
-    where: { id: riderId },
-    select: { id: true, user: { select: { fullName: true } } },
-  });
-  if (!rider) return { status: 'FAILED', reason: 'RIDER_NOT_FOUND' };
-
-  if (!isDojahConfigured()) {
-    return recordRider(riderId, {
-      status: 'FAILED',
-      reason: 'DOJAH_NOT_CONFIGURED — add DOJAH_APP_ID and DOJAH_SECRET_KEY',
-    });
-  }
-
-  const person = await verifyPerson({ nin, claimedName: rider.user.fullName });
-  if (!person.verified) {
-    return recordRider(riderId, {
-      status: 'FAILED',
-      reason: `NIN: ${person.reason ?? 'not verified'}`,
-    });
-  }
-
-  return recordRider(riderId, { status: 'VERIFIED', verifiedName: person.fullName });
-}
-
-async function recordRider(riderId: string, result: VerifyPartnerResult) {
-  try {
-    await prisma.rider.update({
-      where: { id: riderId },
-      data: {
-        verificationStatus: result.status,
-        verificationReason: result.reason ?? null,
-        verifiedName: result.verifiedName ?? undefined,
-        ninVerifiedAt: result.status === 'VERIFIED' ? new Date() : null,
-      },
-    });
-  } catch (error) {
-    logger.error('rider_verification_write_failed', { riderId, error });
   }
   return result;
 }

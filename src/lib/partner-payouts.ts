@@ -42,6 +42,10 @@ type TransferDetails = { transfer_code?: string; reference?: string };
 // 'success') is treated as still in progress, so it is never sent again.
 const DEAD_TRANSFER_STATUSES = ['failed', 'reversed', 'abandoned', 'blocked', 'rejected'];
 
+/** Paystack holds the transfer until a person types in a code. */
+const NEEDS_CODE =
+  'Paystack is waiting for a confirmation code. Approve this transfer in Paystack, then turn off “Confirm transfers before sending” there.';
+
 /** Paystack only accepts transfer references of 16-50 of these characters. */
 const TRANSFER_REFERENCE_PATTERN = /^[a-z0-9_-]{16,50}$/;
 
@@ -51,7 +55,7 @@ function newTransferReference(kind: 'batch' | 'order'): string {
 
 type TransferCheck =
   | { state: 'success'; transfer: TransferDetails }
-  | { state: 'processing' }
+  | { state: 'processing'; needsCode?: boolean }
   | { state: 'dead'; reason: string }
   | { state: 'unknown-to-paystack' };
 
@@ -61,7 +65,7 @@ async function checkTransfer(reference: string): Promise<TransferCheck> {
     const { data } = await verifyTransfer(reference);
     if (data.status === 'success') return { state: 'success', transfer: data };
     if (DEAD_TRANSFER_STATUSES.includes(data.status)) return { state: 'dead', reason: data.status };
-    return { state: 'processing' };
+    return { state: 'processing', needsCode: data.status === 'otp' };
   } catch (error) {
     if (isPaystackNotFound(error)) return { state: 'unknown-to-paystack' };
     throw error;
@@ -275,7 +279,10 @@ export async function initiatePartnerPayout(orderId: string, actorUserId?: strin
   }
   const updated = await prisma.commission.update({
     where: { id: record.id },
-    data: { payoutTransferCode: transfer.transfer_code },
+    data: {
+      payoutTransferCode: transfer.transfer_code,
+      payoutFailureReason: transfer.status === 'otp' ? NEEDS_CODE : null,
+    },
   });
   return { state: 'processing' as const, record: updated };
 }
@@ -655,7 +662,10 @@ export async function sendPartnerBatch(batchId: string, actorUserId?: string | n
   }
   await prisma.partnerPayoutBatch.update({
     where: { id: batch.id },
-    data: { transferCode: transfer.transfer_code },
+    data: {
+      transferCode: transfer.transfer_code,
+      failureReason: transfer.status === 'otp' ? NEEDS_CODE : null,
+    },
   });
   return { state: 'processing' as const, batch };
 }
@@ -876,6 +886,11 @@ export async function reconcileOpenBatches(actorUserId?: string | null) {
         settled += 1;
       } else if (check.state === 'dead') {
         await failPartnerBatch(batch.id, batch.reference, check.reason, { transferIsDead: true });
+      } else if (check.state === 'processing' && check.needsCode) {
+        await prisma.partnerPayoutBatch.updateMany({
+          where: { id: batch.id, reference: batch.reference, status: { not: 'PAID' } },
+          data: { failureReason: NEEDS_CODE },
+        });
       }
     } catch (error) {
       console.error(`Batch reconcile failed for ${batch.id}:`, error);

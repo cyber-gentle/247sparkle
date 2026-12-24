@@ -3,6 +3,7 @@
 import React from 'react';
 import { usePathname } from 'next/navigation';
 import PortalShell from '@/components/portal/PortalShell';
+import ServiceWarning from '@/components/portal/ServiceWarning';
 import AdminSidebar from '@/app/admin-dashboard/components/AdminSidebar';
 
 /** Routes under /admin that must render without portal chrome. */
@@ -34,6 +35,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         />
       )}
     >
+      <ServiceWarning />
       {children}
     </PortalShell>
   );

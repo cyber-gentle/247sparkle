@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 
 type Rider = {
   id: string;
-  facePhotoUrl?: string | null;
   approvalStatus: string;
   availabilityStatus: string;
   verificationStatus: string;
@@ -294,7 +293,8 @@ export default function AdminRidersPage() {
                 Face match review
               </h2>
               <span className="ml-auto text-xs text-amber-800">
-                Scores of 60–74 land here. Below 60 fails automatically.
+                Scores of 60–74 land here. No photo is kept, so see the rider and their ID before
+                approving.
               </span>
             </div>
             {pendingReviews.length === 0 ? (
@@ -305,18 +305,9 @@ export default function AdminRidersPage() {
               <div className="divide-y divide-slate-100">
                 {pendingReviews.map((r) => (
                   <div key={r.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
-                    {r.facePhotoUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={r.facePhotoUrl}
-                        alt={r.user.fullName}
-                        className="h-14 w-14 rounded-full border border-slate-200 object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#1A0A5E]/10 font-bold text-[#1A0A5E]">
-                        {r.user.fullName.charAt(0).toUpperCase()}
-                      </div>
-                    )}
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#1A0A5E]/10 font-bold text-[#1A0A5E]">
+                      {r.user.fullName.charAt(0).toUpperCase()}
+                    </div>
 
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-slate-800">{r.user.fullName}</p>
@@ -400,18 +391,9 @@ export default function AdminRidersPage() {
                     >
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          {rider.facePhotoUrl ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={rider.facePhotoUrl}
-                              alt={rider.user.fullName}
-                              className="h-9 w-9 rounded-full object-cover border border-slate-200 shadow-xs"
-                            />
-                          ) : (
-                            <div className="h-9 w-9 rounded-full bg-[#1A0A5E]/10 text-[#1A0A5E] flex items-center justify-center font-bold text-xs">
-                              {rider.user.fullName.charAt(0).toUpperCase()}
-                            </div>
-                          )}
+                          <div className="h-9 w-9 rounded-full bg-[#1A0A5E]/10 text-[#1A0A5E] flex items-center justify-center font-bold text-xs">
+                            {rider.user.fullName.charAt(0).toUpperCase()}
+                          </div>
                           <div>
                             <p className="font-semibold text-slate-800">{rider.user.fullName}</p>
                             <p className="text-xs text-slate-500">{rider.user.email}</p>

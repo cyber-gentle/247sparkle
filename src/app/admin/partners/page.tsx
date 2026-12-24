@@ -9,7 +9,6 @@ type Partner = {
   id: string;
   businessName: string;
   ownerName: string;
-  ownerPhotoUrl?: string | null;
   address: string;
   approvalStatus: string;
   verificationStatus: string;
@@ -219,18 +218,9 @@ export default function AdminPartnersPage() {
                     >
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          {partner.ownerPhotoUrl ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={partner.ownerPhotoUrl}
-                              alt={partner.businessName}
-                              className="h-9 w-9 rounded-full object-cover border border-slate-200 shadow-xs"
-                            />
-                          ) : (
-                            <div className="h-9 w-9 rounded-full bg-[#1A0A5E]/10 text-[#1A0A5E] flex items-center justify-center font-bold text-xs">
-                              {partner.businessName.charAt(0).toUpperCase()}
-                            </div>
-                          )}
+                          <div className="h-9 w-9 rounded-full bg-[#1A0A5E]/10 text-[#1A0A5E] flex items-center justify-center font-bold text-xs">
+                            {partner.businessName.charAt(0).toUpperCase()}
+                          </div>
                           <div>
                             <p className="font-semibold text-slate-800">{partner.businessName}</p>
                             <p className="text-xs text-slate-500">{partner.user.email}</p>
@@ -267,7 +257,7 @@ export default function AdminPartnersPage() {
                               title={
                                 partner.verificationStatus === 'VERIFIED'
                                   ? 'Re-run verification'
-                                  : 'Verify against CAC and NIMC'
+                                  : 'Check the business with CAC again'
                               }
                               className={`rounded-lg p-1.5 text-white ${
                                 partner.verificationStatus === 'VERIFIED'

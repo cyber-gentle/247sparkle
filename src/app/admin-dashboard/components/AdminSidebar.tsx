@@ -19,6 +19,7 @@ import {
   ChevronRight,
   ClipboardList,
   Activity,
+  Plug,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -87,6 +88,13 @@ const NAV_GROUPS = [
         label: 'Insights',
         icon: Activity,
         href: '/admin/insights',
+        badge: null,
+      },
+      {
+        id: 'admin-nav-services',
+        label: 'Services',
+        icon: Plug,
+        href: '/admin/services',
         badge: null,
       },
       {

@@ -21,7 +21,8 @@
 - **Database & ORM**: PostgreSQL with [Prisma](https://www.prisma.io/)
 - **Authentication**: Role-based JWT session tokens & TOTP 2FA
 - **Payments**: Paystack
-- **Media & Documents**: Cloudinary & PDFKit
+- **Identity checks**: Dojah
+- **Documents**: PDFKit
 - **Deployment**: Render
 
 ---

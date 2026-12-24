@@ -17,6 +17,9 @@ export type EmailResult = {
 
 const BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
+/** A stuck email must not hold up the order or payout it is about. */
+const EMAIL_TIMEOUT_MS = 15_000;
+
 const DEFAULT_FROM = '247Sparkle <no-reply@247sparkle.com>';
 
 export function getEmailFromAddress(): string {
@@ -123,6 +126,7 @@ async function sendViaBrevo(message: EmailMessage): Promise<EmailResult> {
   // Render blocks outbound SMTP, so this must be the HTTPS API, not port 587.
   const response = await fetch(BREVO_ENDPOINT, {
     method: 'POST',
+    signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
     headers: {
       'api-key': process.env.BREVO_API_KEY!.trim(),
       'Content-Type': 'application/json',
@@ -156,6 +160,7 @@ async function sendViaBrevo(message: EmailMessage): Promise<EmailResult> {
 async function sendViaResend(message: EmailMessage): Promise<EmailResult> {
   const response = await fetch(RESEND_ENDPOINT, {
     method: 'POST',
+    signal: AbortSignal.timeout(EMAIL_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${process.env.RESEND_API_KEY!.trim()}`,
       'Content-Type': 'application/json',

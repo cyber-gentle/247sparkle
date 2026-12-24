@@ -108,7 +108,7 @@ model Rider {
   userId           String       @unique
   user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   address          String?
-  facePhotoUrl     String?      // Cloudinary URL
+  facePhotoUrl     String?      // No longer used: identity photos are not kept
 
   // NIMC identity check with Dojah. Approval is gated on this. The NIN itself
   // is never stored — only the outcome, the official name, and the score.
@@ -161,8 +161,8 @@ model Partner {
 
   businessName     String
   ownerName        String
-  ownerPhotoUrl    String?      // Cloudinary URL
-  ninPhotoUrl      String?      // National Identity Card — Cloudinary URL
+  ownerPhotoUrl    String?      // No longer used: identity photos are not kept
+  ninPhotoUrl      String?      // No longer used: identity photos are not kept
 
   // Identity verification with Dojah (CAC + NIMC). Approval is gated on this:
   // an admin cannot approve a partner whose registry checks have not passed.

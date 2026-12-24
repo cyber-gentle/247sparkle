@@ -290,6 +290,38 @@ describe('end-of-day partner payout batches', () => {
     expect(result).toEqual({ checked: 1, settled: 1 });
   });
 
+  it('says so when Paystack is holding a transfer for a confirmation code', async () => {
+    db.partnerPayoutBatch.findUnique.mockResolvedValue(batch());
+    db.commission.findMany.mockResolvedValue([{ id: 'c1', amountKobo: 700_000 }]);
+    db.partnerPayoutBatch.update.mockResolvedValue(batch({ status: 'PROCESSING' }));
+    paystack.initiateTransfer.mockResolvedValue({
+      status: true,
+      data: { status: 'otp', reference: 'ref', transfer_code: 'TRF_1' },
+    });
+
+    const result = await sendPartnerBatch('batch-1');
+
+    expect(result.state).toBe('processing');
+    expect(db.partnerPayoutBatch.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          failureReason: expect.stringContaining('confirmation code'),
+        }),
+      })
+    );
+  });
+
+  it('keeps a transfer waiting for a code in progress, so it is never sent twice', async () => {
+    db.partnerPayoutBatch.findMany.mockResolvedValue([{ id: 'batch-1', reference: 'ref' }]);
+    paystack.verifyTransfer.mockResolvedValue({ status: true, data: { status: 'otp' } });
+
+    expect(await reconcileOpenBatches()).toEqual({ checked: 1, settled: 0 });
+
+    const { data } = db.partnerPayoutBatch.updateMany.mock.calls[0][0];
+    expect(data).toEqual({ failureReason: expect.stringContaining('confirmation code') });
+    expect(paystack.initiateTransfer).not.toHaveBeenCalled();
+  });
+
   it('records who released the money when reconciliation settles a batch', async () => {
     db.partnerPayoutBatch.findMany.mockResolvedValue([{ id: 'batch-1', reference: 'ref' }]);
     paystack.verifyTransfer.mockResolvedValue({

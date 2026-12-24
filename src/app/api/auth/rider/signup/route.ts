@@ -10,12 +10,7 @@ import {
   findExistingAccount,
   isUniqueViolation,
 } from '@/lib/signup-identity';
-import {
-  checkSignupLiveness,
-  isProviderFault,
-  noteSignupAttempt,
-  storeSignupSelfie,
-} from '@/lib/signup-liveness';
+import { checkSignupLiveness, isProviderFault, noteSignupAttempt } from '@/lib/signup-liveness';
 
 export async function POST(request: NextRequest) {
   const limited = await rateLimitRequest(request, 'auth', RATE_LIMIT_POLICIES.auth);
@@ -85,8 +80,6 @@ export async function POST(request: NextRequest) {
     // Hash password
     const passwordHash = await hash(validatedData.password, 12);
 
-    const selfieUrl = await storeSignupSelfie(validatedData.selfie, 'riders');
-
     // Create user and rider
     const user = await prisma.user.create({
       data: {
@@ -100,7 +93,6 @@ export async function POST(request: NextRequest) {
         rider: {
           create: {
             address: validatedData.address,
-            facePhotoUrl: selfieUrl,
             verificationStatus: livenessStatus,
             verificationReason: livenessReason,
             verifiedName: liveness.verifiedName ?? null,

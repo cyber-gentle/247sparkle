@@ -180,9 +180,10 @@ export default function PoliciesPage() {
                   hashed version of your password. When you place an order we collect the pickup and
                   delivery addresses, the items or property details you select, and your order and
                   payment history. For identity verification of partner and rider applicants we
-                  collect a NIN and a live selfie at signup. A keyed fingerprint of the NIN is
-                  stored to prevent duplicate accounts — the NIN itself is never stored, and the
-                  fingerprint cannot be used to recover it.
+                  collect a NIN and a live selfie at signup. Our identity-check provider, Dojah,
+                  compares the selfie with the NIN record; we keep the result, not the selfie. A
+                  keyed fingerprint of the NIN is stored to prevent duplicate accounts — the NIN
+                  itself is never stored, and the fingerprint cannot be used to recover it.
                 </p>
                 <p>
                   <span className="font-bold text-[#1A0A5E]">How payments work.</span> Card payments
@@ -193,8 +194,8 @@ export default function PoliciesPage() {
                   details (name, phone, address and order items) are shared only with the rider and
                   partner shop assigned to your order so they can fulfil it. Riders looking for a
                   job see only the street and town until they accept it. Service providers that run
-                  the platform — hosting, database, image storage and transactional email — process
-                  data on our behalf.
+                  the platform — hosting, database, identity checks and transactional email —
+                  process data on our behalf.
                 </p>
                 <p>
                   <span className="font-bold text-[#1A0A5E]">Site usage.</span> We count how many

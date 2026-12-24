@@ -42,7 +42,6 @@
     "@types/pdfkit": "^0.17.6",
     "axios": "^1.16.1",
     "bcryptjs": "^3.0.3",
-    "cloudinary": "^2.11.0",
     "dotenv": "^17.4.2",
     "jose": "^6.2.18",
     "lucide-react": "^1.77.0",
