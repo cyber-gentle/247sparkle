@@ -85,6 +85,7 @@ function eligibleOrder(overrides: Record<string, unknown> = {}) {
     status: 'PICKED_UP',
     riderId: 'rider-1',
     partnerId: null,
+    declinedPartnerIds: [],
     ...overrides,
   };
 }
@@ -107,7 +108,8 @@ describe('Admin assign-partner', () => {
     vi.useRealTimers();
   });
 
-  it('routes a picked-up paid order to an approved partner', async () => {
+  it('routes a picked-up paid order to an approved partner, and tells the shop', async () => {
+    partnerNotices.sendPartnerNewOrderNotice.mockResolvedValue(true);
     db.partner.findUnique.mockResolvedValue({
       id: 'partner-1',
       approvalStatus: 'APPROVED',
@@ -136,6 +138,7 @@ describe('Admin assign-partner', () => {
     expect(response.status).toBe(200);
     expect(data.order.partner.businessName).toBe('Sparkle Wash');
     expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(partnerNotices.sendPartnerNewOrderNotice).toHaveBeenCalledWith('order-1');
   });
 
   it('routes a paid drop-off order to a shop with no rider, and tells the shop', async () => {
@@ -172,7 +175,7 @@ describe('Admin assign-partner', () => {
     expect(response.status).toBe(200);
     const where = updateMany.mock.calls[0][0].where;
     expect(where).not.toHaveProperty('riderId');
-    expect(where.status.in).toContain('PAID_UNASSIGNED');
+    expect(where.status).toBe('PAID_UNASSIGNED');
     expect(partnerNotices.sendPartnerNewOrderNotice).toHaveBeenCalledWith('order-1');
   });
 
@@ -226,9 +229,20 @@ describe('Admin assign-partner', () => {
     expect(db.$transaction).not.toHaveBeenCalled();
   });
 
-  it('returns 409 when the order is already routed to a partner', async () => {
+  it.each([
+    ['already with that shop', { partnerId: 'partner-2' }],
+    [
+      'a drop-off whose customer may have been told where to go',
+      {
+        partnerId: 'partner-1',
+        status: 'PAID_UNASSIGNED',
+        serviceType: 'LAUNDRY',
+        pickupOption: 'PARTNER_DROPOFF',
+      },
+    ],
+  ])('refuses to route an order that is %s', async (_case, overrides) => {
     db.partner.findUnique.mockResolvedValue({ id: 'partner-2', approvalStatus: 'APPROVED' });
-    db.order.findUnique.mockResolvedValue(eligibleOrder({ partnerId: 'partner-1' }));
+    db.order.findUnique.mockResolvedValue(eligibleOrder(overrides));
 
     const response = await assignPartner(
       putRequest('http://localhost/api/admin/orders/order-1/assign-partner', {

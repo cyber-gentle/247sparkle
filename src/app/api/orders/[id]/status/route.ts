@@ -24,6 +24,8 @@ const updateStatusSchema = z.object({
     'IN_PROGRESS',
     'COMPLETED',
   ]),
+  // The shop shown to the rider when they confirmed a handover.
+  partnerId: z.string().optional(),
 });
 
 /**
@@ -46,12 +48,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const userRole = auth.session.role;
 
     const body = await request.json();
-    const { status } = updateStatusSchema.parse(body);
+    const { status, partnerId: shownPartnerId } = updateStatusSchema.parse(body);
 
     // Get the order
     const order = await prisma.order.findUnique({
       where: { id },
-      include: { rider: true },
+      include: { rider: true, partner: { select: { businessName: true } } },
     });
 
     if (!order) {
@@ -77,6 +79,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
               'Cannot mark as delivered to partner: No partner shop has been assigned to this order yet.',
           },
           { status: 400 }
+        );
+      }
+
+      // The order can move to another shop while the rider is on the way. Do not
+      // record the handover against a shop they never went to.
+      if (status === 'IN_CLEANING' && shownPartnerId && shownPartnerId !== order.partnerId) {
+        return NextResponse.json(
+          {
+            error: `This order has moved to ${order.partner?.businessName ?? 'another shop'}. Take the items there, or contact support if you have already handed them over.`,
+            code: 'PARTNER_CHANGED',
+          },
+          { status: 409 }
         );
       }
 
@@ -131,11 +145,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
+    // With no shop on it nobody would be paid and the rider would have nowhere
+    // to collect from.
+    if (isLaundry && status === 'OUT_FOR_DELIVERY' && !order.partnerId) {
+      return NextResponse.json(
+        { error: 'Route this order to the shop that has the items first' },
+        { status: 409 }
+      );
+    }
+
     const updatedOrder = await transitionPaidOrder({
       orderId: id,
       currentStatus: order.status,
       nextStatus: status as OrderStatus,
       actorUserId: userId,
+      partnerId: order.partnerId,
     });
 
     if (!updatedOrder) {

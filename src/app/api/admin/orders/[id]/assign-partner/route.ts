@@ -15,11 +15,15 @@ const assignPartnerSchema = z.object({
  * PUT /api/admin/orders/[id]/assign-partner - Route an order to a laundry
  * partner for cleaning (admin only).
  *
- * Eligible orders have been picked up (a rider is assigned and the status is
- * PICKED_UP or IN_CLEANING), are paid, and have no partner yet. A drop-off
- * order has no rider: it is eligible while it waits, paid, in PAID_UNASSIGNED. The guarded
- * updateMany makes the assignment atomic: a replayed or concurrent request
- * finds the order already routed and returns 409.
+ * Eligible orders are paid and PICKED_UP or IN_CLEANING; a drop-off order is
+ * also eligible while it waits, paid, in PAID_UNASSIGNED.
+ *
+ * An order that already has a shop can be moved once the items are on their way
+ * or being cleaned, to correct a record that names the wrong shop. In cleaning
+ * the admin is stating where the items are, so the shop is not asked to accept.
+ *
+ * The guarded updateMany makes the assignment atomic: a replayed or concurrent
+ * request finds the order changed and returns 409.
  */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const limited = await rateLimitRequest(request, 'admin-mutation', RATE_LIMIT_POLICIES.mutation);
@@ -56,6 +60,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         partnerId: true,
         serviceType: true,
         pickupOption: true,
+        declinedPartnerIds: true,
       },
     });
 
@@ -64,14 +69,17 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // Pre-check for clearer errors; the transaction re-guards atomically.
-    if (order.partnerId) {
+    if (order.partnerId === partnerId || (order.partnerId && order.status === 'PAID_UNASSIGNED')) {
       return NextResponse.json(
         { error: 'This order is already routed to a partner' },
         { status: 409 }
       );
     }
     const dropoff = isDropoffOrder(order);
-    if (order.paymentStatus !== 'PAID' || (!dropoff && !order.riderId)) {
+    const inCleaning = order.status === 'IN_CLEANING';
+    // The pickup rider is cleared once the items reach a shop, so an order in
+    // cleaning never has one.
+    if (order.paymentStatus !== 'PAID' || (!dropoff && !inCleaning && !order.riderId)) {
       return NextResponse.json(
         { error: 'Only paid orders that have been picked up can be routed to a partner' },
         { status: 409 }
@@ -91,19 +99,27 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       const assignment = await tx.order.updateMany({
         where: {
           id,
-          partnerId: null,
-          ...(dropoff ? {} : { riderId: { not: null } }),
+          partnerId: order.partnerId,
+          ...(dropoff || inCleaning ? {} : { riderId: { not: null } }),
           paymentStatus: 'PAID',
-          status: { in: routableStatuses },
+          status: order.status,
         },
         data: {
           partnerId,
           // Manual routing starts the same response clock as automatic
           // routing; without it the expiry sweep could never see this order.
-          partnerResponseDueAt: new Date(Date.now() + PARTNER_RESPONSE_WINDOW_MS),
-          partnerAcceptedAt: null,
+          partnerResponseDueAt: inCleaning
+            ? null
+            : new Date(Date.now() + PARTNER_RESPONSE_WINDOW_MS),
+          partnerAcceptedAt: inCleaning ? new Date() : null,
           partnerRejectedAt: null,
           partnerRejectReason: null,
+          // The shop it was moved away from must not be offered it again.
+          declinedPartnerIds: {
+            set: [...new Set([...order.declinedPartnerIds, order.partnerId])].filter(
+              (shop): shop is string => !!shop && shop !== partnerId
+            ),
+          },
         },
       });
 
@@ -117,7 +133,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           entityType: 'ORDER',
           entityId: id,
           userId: auth.session.userId,
-          changes: JSON.stringify({ partnerId }),
+          changes: JSON.stringify({ partnerId, previousPartnerId: order.partnerId }),
         },
       });
 
@@ -139,7 +155,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // A shop that was just handed an order has to hear about it.
-    if (dropoff) void sendPartnerNewOrderNotice(id).catch(() => undefined);
+    void sendPartnerNewOrderNotice(id).catch(() => undefined);
 
     return NextResponse.json(
       {
