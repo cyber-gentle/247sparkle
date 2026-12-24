@@ -50,7 +50,7 @@ services:
         sync: false
 
 # End-of-day partner payouts: one Paystack transfer per partner for all orders
-# completed that day. 17:00 UTC is 18:00 in Lagos (WAT, UTC+1).
+# completed the previous UTC day. Safe to run at any hour, any number of times.
 cronJobs:
   - name: partner-payouts-end-of-day
     schedule: '0 17 * * *'

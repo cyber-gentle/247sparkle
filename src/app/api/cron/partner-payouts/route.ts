@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { z } from 'zod';
-import { reconcileOpenBatches, runEndOfDayPayouts } from '@/lib/partner-payouts';
+import { businessDay, reconcileOpenBatches, runEndOfDayPayouts } from '@/lib/partner-payouts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,9 +11,12 @@ export const dynamic = 'force-dynamic';
  *
  * Called by a Render cron job (or any scheduler) with the shared secret in
  * `x-cron-secret`, or by an authenticated admin using their session cookie.
- * The run is idempotent per partner per day: re-running after the batch was
- * built pays only what is still outstanding, and a batch that already has a
- * Paystack reference is verified rather than sent again.
+ *
+ * Settles the last finished UTC day, not today, so it can be called at any hour
+ * and any number of times: the first call after midnight UTC (01:00 in Lagos)
+ * pays, later ones find nothing left to do. The scheduler's timing is therefore
+ * irrelevant as long as it calls at least once a day, and a missed day is
+ * picked up by the next call.
  */
 function authorizedCron(request: NextRequest): boolean {
   const secret = process.env.CRON_SECRET;
@@ -25,8 +28,10 @@ function authorizedCron(request: NextRequest): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const runSchema = z.object({
-  // Optional: settle a specific UTC day instead of tonight. Matches the admin
+  // Optional: settle a specific UTC day instead of yesterday. Matches the admin
   // endpoint so a bad run can be re-settled without moving the clock.
   day: z
     .string()
@@ -46,11 +51,15 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const { day } = runSchema.parse(body ?? {});
     // Noon UTC keeps the requested date clear of any boundary rounding.
-    const runDate = day ? new Date(`${day}T12:00:00Z`) : new Date();
+    const runDate = day
+      ? new Date(`${day}T12:00:00Z`)
+      : new Date(businessDay(new Date()).getTime() - DAY_MS);
 
     // Settle anything still in flight before starting a new run.
     const reconciliation = await reconcileOpenBatches(null);
-    const { batchDate, result } = await runEndOfDayPayouts(runDate, null);
+    const { batchDate, result } = await runEndOfDayPayouts(runDate, null, {
+      retryOncePerDay: true,
+    });
 
     return NextResponse.json(
       {

@@ -293,7 +293,7 @@ export default function AdminFinancePage() {
                   <h2 className="font-bold text-[#1A0A5E]">Partner payouts</h2>
                   <p className="mt-1 text-xs text-slate-500">
                     End-of-day batches: one Paystack transfer per partner for all completed orders
-                    that day. Scheduled to run at 18:00 Lagos time.
+                    that day. Paid automatically the next day, after 1:00 AM Lagos time.
                   </p>
                 </div>
                 <div className="flex gap-2">
