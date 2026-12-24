@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import type { OrderStatus } from '@/lib/order-state';
 import { formatOrderNumber } from '@/lib/order-utils';
 import { isDropoffOrder } from '@/lib/dropoff';
+import { describeBooking } from '@/lib/booking-schedule';
 
 /**
  * Customer-facing copy for each status a customer should hear about.
@@ -14,8 +15,8 @@ import { isDropoffOrder } from '@/lib/dropoff';
  */
 const STATUS_COPY: Partial<Record<OrderStatus, { subject: string; headline: string }>> = {
   RIDER_ASSIGNED: {
-    subject: 'A rider is on the way for your 247Sparkle order',
-    headline: 'A rider has been assigned and will arrive for pickup shortly.',
+    subject: 'A rider has been assigned to your 247Sparkle order',
+    headline: 'A rider has been assigned to collect your items.',
   },
   SCHEDULED: {
     subject: 'Your 247Sparkle service visit is scheduled',
@@ -175,6 +176,8 @@ export async function notifyOrderStatusChange(
         id: true,
         serviceType: true,
         pickupOption: true,
+        scheduledDate: true,
+        scheduledTime: true,
         partner: { select: { businessName: true, address: true } },
         customer: { select: { user: { select: { email: true, fullName: true } } } },
       },
@@ -195,6 +198,10 @@ export async function notifyOrderStatusChange(
     const orderLink = buildOrderLink(orderId);
     const orderNumber = formatOrderNumber(orderId);
     const service = order.serviceType.replace(/_/g, ' ').toLowerCase();
+    // Only while the booked time is still ahead of the customer.
+    const booking = ['RIDER_ASSIGNED', 'SCHEDULED'].includes(status)
+      ? describeBooking(order)
+      : null;
 
     const result = await sendEmail({
       to: user.email,
@@ -206,6 +213,7 @@ export async function notifyOrderStatusChange(
         '',
         `Service: ${service}`,
         `Order: ${orderNumber}`,
+        ...(booking ? [`${booking.label}: ${booking.when}`] : []),
         '',
         `Track your order: ${orderLink}`,
         '',
@@ -217,6 +225,7 @@ export async function notifyOrderStatusChange(
         <p>
           <strong>Service:</strong> ${service}<br />
           <strong>Order:</strong> ${orderNumber}
+          ${booking ? `<br /><strong>${booking.label}:</strong> ${booking.when}` : ''}
         </p>
         <p><a href="${orderLink}">Track your order</a></p>
         <p>— 247Sparkle Laundry &amp; Cleaning Services</p>

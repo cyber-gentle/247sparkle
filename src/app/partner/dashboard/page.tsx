@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import AppLogo from '@/components/ui/AppLogo';
 import { formatOrderNumber } from '@/lib/order-utils';
 import { koboToNaira } from '@/lib/money';
+import { describeBooking } from '@/lib/booking-schedule';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import LiveBadge from '@/components/ui/LiveBadge';
 import PartnerNavigation, { type PartnerView } from '../PartnerNavigation';
@@ -1135,15 +1136,12 @@ export default function PartnerDashboardPage() {
                       </p>
                       <p className="mt-1 text-slate-700">{orderDetail.deliveryAddress ?? '—'}</p>
                     </div>
-                    {orderDetail.scheduledDate && (
+                    {describeBooking(orderDetail) && (
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
-                          Scheduled
+                          {describeBooking(orderDetail)?.label}
                         </p>
-                        <p className="mt-1 text-slate-700">
-                          {new Date(orderDetail.scheduledDate).toLocaleDateString()}
-                          {orderDetail.scheduledTime ? ` · ${orderDetail.scheduledTime}` : ''}
-                        </p>
+                        <p className="mt-1 text-slate-700">{describeBooking(orderDetail)?.when}</p>
                       </div>
                     )}
                     {orderDetail.completedAt && (

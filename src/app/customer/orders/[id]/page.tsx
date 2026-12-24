@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatOrderNumber } from '@/lib/order-utils';
+import { describeBooking } from '@/lib/booking-schedule';
 import CustomerOrderProgress from '../CustomerOrderProgress';
 import RiderContact from '../RiderContact';
 import DropoffShop from '../DropoffShop';
@@ -466,16 +467,13 @@ export default function CustomerOrderDetailsPage({ params }: { params: Promise<{
                   <p className="text-gray-600 ml-6">{order.deliveryAddress}</p>
                 </div>
               )}
-              {order.scheduledDate && (
+              {describeBooking(order) && (
                 <div>
                   <div className="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-1">
                     <Calendar size={16} className="text-[#1A0A5E]" />
-                    Scheduled Date
+                    {describeBooking(order)?.label}
                   </div>
-                  <p className="text-gray-600 ml-6">
-                    {formatDate(order.scheduledDate)}
-                    {order.scheduledTime && ` at ${order.scheduledTime}`}
-                  </p>
+                  <p className="text-gray-600 ml-6">{describeBooking(order)?.when}</p>
                 </div>
               )}
             </div>

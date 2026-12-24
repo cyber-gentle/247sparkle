@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { formatOrderNumber } from '@/lib/order-utils';
@@ -7,6 +8,14 @@ import { RIDER_TASK_FEE_NAIRA } from '@/lib/commission-rates';
 // Laundry jobs the assigned rider still needs to act on. COMPLETED/CANCELLED
 // and later-stage partner work is history, not an actionable job.
 const RIDER_ACTIVE_STATUSES = ['RIDER_ASSIGNED', 'PICKED_UP', 'IN_CLEANING', 'OUT_FOR_DELIVERY'];
+
+// Soonest booking first, so what is due next is at the top and is never pushed
+// off a limited list by newer orders booked for later.
+const BY_BOOKING: Prisma.OrderOrderByWithRelationInput[] = [
+  { scheduledDate: { sort: 'asc', nulls: 'last' } },
+  { scheduledTime: { sort: 'asc', nulls: 'last' } },
+  { createdAt: 'asc' },
+];
 
 /**
  * GET /api/riders/jobs - Dashboard payload for the rider portal: profile and
@@ -95,8 +104,8 @@ export async function GET(request: NextRequest) {
         },
         items: true,
       },
-      orderBy: { createdAt: 'desc' },
-      take: 20, // Limit to 20 most recent jobs
+      orderBy: BY_BOOKING,
+      take: 20,
     });
 
     // The rider's own in-flight jobs.
@@ -122,7 +131,7 @@ export async function GET(request: NextRequest) {
           select: { amount: true },
         },
       },
-      orderBy: { createdAt: 'asc' }, // Oldest first: act on what you accepted first
+      orderBy: BY_BOOKING,
     });
 
     const [today, weekStart] = [
@@ -158,7 +167,9 @@ export async function GET(request: NextRequest) {
       taskFee: order.commissions?.[0]?.amount ?? RIDER_TASK_FEE_NAIRA,
       pickupAddress: order.pickupAddress,
       deliveryAddress: order.deliveryAddress,
+      pickupOption: order.pickupOption,
       scheduledDate: order.scheduledDate,
+      scheduledTime: order.scheduledTime,
       customer: {
         id: order.customer?.user.fullName || 'Unknown',
         phone: order.customer?.user.phone || '',
