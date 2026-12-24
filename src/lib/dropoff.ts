@@ -1,7 +1,7 @@
 import prisma from '@/lib/db';
 import { logger } from '@/lib/logger';
 import { raiseAdminAttention } from '@/lib/admin-alerts';
-import { findNextPartner, offerOrderToPartner } from '@/lib/partner-routing';
+import { findPartnerForOrder, offerOrderToPartner } from '@/lib/partner-routing';
 import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
 
 /**
@@ -31,13 +31,14 @@ export function isDropoffOrder(order: {
 }
 
 /**
- * Offer a freshly paid drop-off order to the least-busy available shop.
+ * Offer an order that needs a shop and has none to the least-busy available
+ * one: a drop-off order once it is paid, or a home pickup the rider already has.
  *
  * Returns true when a shop now holds the offer. When nobody is available the
  * order stays unrouted and the admins are told once; the sweep retries it, so
  * a shop coming back to Available picks it up without anyone touching it.
  */
-export async function routeDropoffOrder(orderId: string): Promise<boolean> {
+export async function routeOrderToShop(orderId: string, now: Date = new Date()): Promise<boolean> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     select: {
@@ -51,21 +52,26 @@ export async function routeDropoffOrder(orderId: string): Promise<boolean> {
   });
   if (
     !order ||
-    !isDropoffOrder(order) ||
-    order.status !== 'PAID_UNASSIGNED' ||
+    order.serviceType !== 'LAUNDRY' ||
+    order.status !== (isDropoffOrder(order) ? 'PAID_UNASSIGNED' : 'PICKED_UP') ||
     order.paymentStatus !== 'PAID' ||
     order.partnerId
   ) {
     return false;
   }
 
-  const partner = await findNextPartner({ excludeIds: order.declinedPartnerIds });
+  const dropoff = isDropoffOrder(order);
+  const partner = await findPartnerForOrder({
+    orderId,
+    declinedPartnerIds: order.declinedPartnerIds,
+    now,
+  });
   if (!partner) {
-    void raiseAdminAttention(orderId, 'NO_PARTNER_FOR_DROPOFF');
+    void raiseAdminAttention(orderId, dropoff ? 'NO_PARTNER_FOR_DROPOFF' : 'NO_PARTNER_AVAILABLE');
     return false;
   }
 
-  const offered = await offerOrderToPartner({ orderId, partnerId: partner.id });
+  const offered = await offerOrderToPartner({ orderId, partnerId: partner.id, now });
   if (!offered) return false;
 
   await prisma.auditLog.create({
@@ -76,13 +82,13 @@ export async function routeDropoffOrder(orderId: string): Promise<boolean> {
       changes: JSON.stringify({
         partnerId: partner.id,
         strategy: 'fewest-active-orders',
-        dropoff: true,
+        dropoff,
       }),
     },
   });
 
   // Best effort: the order is routed whether or not the email goes out.
-  void sendPartnerNewOrderNotice(orderId).catch((error) =>
+  void sendPartnerNewOrderNotice(orderId, now).catch((error) =>
     logger.warn('partner_notice_failed', {
       orderId,
       error: error instanceof Error ? error.message : 'unknown',
@@ -91,36 +97,35 @@ export async function routeDropoffOrder(orderId: string): Promise<boolean> {
   return true;
 }
 
-export interface DropoffSweepResult {
+export interface ShopSweepResult {
   examined: number;
   routed: number;
   stillWaiting: number;
 }
 
 /**
- * Retry every paid drop-off order no shop holds. Catches an order whose
- * immediate routing failed, one that found nobody at the time, and one a shop
- * declined while the others were busy.
+ * Retry every paid laundry order that is waiting for a shop. Catches an order
+ * whose immediate routing failed, one that found nobody at the time, one a shop
+ * declined while the others were busy, and one every shop has let lapse.
  */
-export async function sweepUnroutedDropoffs(): Promise<DropoffSweepResult> {
+export async function sweepOrdersWithoutShop(now: Date = new Date()): Promise<ShopSweepResult> {
   const waiting = await prisma.order.findMany({
     where: {
-      status: 'PAID_UNASSIGNED',
       serviceType: 'LAUNDRY',
-      pickupOption: PARTNER_DROPOFF,
       paymentStatus: 'PAID',
       partnerId: null,
+      OR: [{ status: 'PAID_UNASSIGNED', pickupOption: PARTNER_DROPOFF }, { status: 'PICKED_UP' }],
     },
     select: { id: true },
     orderBy: { updatedAt: 'asc' },
     take: 100,
   });
 
-  const result: DropoffSweepResult = { examined: waiting.length, routed: 0, stillWaiting: 0 };
+  const result: ShopSweepResult = { examined: waiting.length, routed: 0, stillWaiting: 0 };
   for (const order of waiting) {
-    if (await routeDropoffOrder(order.id)) result.routed += 1;
+    if (await routeOrderToShop(order.id, now)) result.routed += 1;
     else result.stillWaiting += 1;
   }
-  if (result.examined > 0) logger.info('dropoff_routing_sweep', { ...result });
+  if (result.examined > 0) logger.info('shop_routing_sweep', { ...result });
   return result;
 }

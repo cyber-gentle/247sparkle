@@ -317,7 +317,9 @@ describe('Partner auto-routing on pickup', () => {
     // Routing is guarded on partnerId: null.
     expect(tx.order.updateMany).toHaveBeenNthCalledWith(
       2,
-      expect.objectContaining({ where: { id: 'order-1', partnerId: null } })
+      expect.objectContaining({
+        where: { id: 'order-1', partnerId: null, status: { in: ['PAID_UNASSIGNED', 'PICKED_UP'] } },
+      })
     );
     expect(tx.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({

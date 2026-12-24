@@ -70,6 +70,75 @@ export async function findNextPartner({
   return { id: best.id, businessName: best.businessName };
 }
 
+/** How long a shop that let an offer lapse is left alone before it is asked again. */
+export const LAPSED_SHOP_RETRY_MS = 6 * 60 * 60 * 1000;
+
+interface OrderPartnerOptions {
+  orderId: string;
+  declinedPartnerIds: string[];
+  now?: Date;
+}
+
+/**
+ * Pick a shop for an order that has none.
+ *
+ * Shops that have not had the order come first. When there are none left, a
+ * shop that only missed its offer is asked again: it may have been closed for
+ * the night, and ruling it out for good would leave a paid order waiting
+ * forever. A shop that said no, or that an admin moved the order away from, is
+ * never asked again.
+ *
+ * `declinedPartnerIds` does not say why a shop is on it, so the reason comes
+ * from the audit log.
+ */
+export async function findPartnerForOrder({
+  orderId,
+  declinedPartnerIds,
+  now = new Date(),
+}: OrderPartnerOptions): Promise<{ id: string; businessName: string } | null> {
+  const events = await prisma.auditLog.findMany({
+    where: {
+      entityType: 'ORDER',
+      entityId: orderId,
+      action: {
+        in: ['PARTNER_RESPONSE_EXPIRED', 'PARTNER_DECLINED_ORDER', 'PARTNER_ASSIGNED'],
+      },
+    },
+    select: { action: true, changes: true, createdAt: true },
+  });
+
+  const ruledOut = new Set<string>();
+  const resting = new Set<string>();
+  for (const event of events) {
+    const { partnerId, previousPartnerId } = parseChanges(event.changes);
+    if (event.action === 'PARTNER_DECLINED_ORDER') {
+      if (partnerId) ruledOut.add(partnerId);
+    } else if (!previousPartnerId) {
+      continue;
+    } else if (event.action === 'PARTNER_ASSIGNED') {
+      ruledOut.add(previousPartnerId);
+    } else if (now.getTime() - event.createdAt.getTime() < LAPSED_SHOP_RETRY_MS) {
+      resting.add(previousPartnerId);
+    }
+  }
+
+  const untried = await findNextPartner({
+    excludeIds: [...new Set([...declinedPartnerIds, ...ruledOut])],
+  });
+  return untried ?? findNextPartner({ excludeIds: [...new Set([...ruledOut, ...resting])] });
+}
+
+function parseChanges(changes: string | null): {
+  partnerId?: string | null;
+  previousPartnerId?: string | null;
+} {
+  try {
+    return JSON.parse(changes ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
+
 interface OfferOptions {
   orderId: string;
   /** The shop being offered the order. */
@@ -105,7 +174,12 @@ export async function offerOrderToPartner({
   declined.delete(partnerId);
 
   const updated = await db.order.updateMany({
-    where: { id: orderId, partnerId: previousPartnerId },
+    where: {
+      id: orderId,
+      partnerId: previousPartnerId,
+      // It may have been cancelled or handed over since the caller looked.
+      status: { in: [...PARTNER_REROUTABLE_STATUSES] },
+    },
     data: {
       partnerId,
       partnerAcceptedAt: null,

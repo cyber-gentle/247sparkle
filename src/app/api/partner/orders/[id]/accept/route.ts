@@ -110,6 +110,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // DECLINE: only the unanswered routing can be declined.
+    const excluded = [...new Set([...order.declinedPartnerIds, partner.id])];
     const declineReason = (reason ?? '').slice(0, DECLINE_REASON_MAX);
     const declined = await prisma.order.updateMany({
       where: {
@@ -125,6 +126,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         // The next shop's offer clears it again.
         partnerRejectReason: declineReason,
         partnerResponseDueAt: null,
+        // Saved now, so no later offer can come back to this shop.
+        declinedPartnerIds: { set: excluded },
       },
     });
     if (declined.count === 0) {
@@ -136,7 +139,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     // Offer the order to the next available shop straight away, skipping every
     // shop it has already been through so it cannot bounce back and forth.
-    const excluded = [...new Set([...order.declinedPartnerIds, partner.id])];
     const next = await findNextPartner({ excludeIds: excluded });
     let reoffered = false;
     if (next) {

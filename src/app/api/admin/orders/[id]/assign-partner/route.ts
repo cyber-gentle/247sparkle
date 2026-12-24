@@ -16,7 +16,7 @@ const assignPartnerSchema = z.object({
  * partner for cleaning (admin only).
  *
  * Eligible orders are paid and PICKED_UP or IN_CLEANING; a drop-off order is
- * also eligible while it waits, paid, in PAID_UNASSIGNED.
+ * also eligible in PAID_UNASSIGNED until a shop accepts it.
  *
  * An order that already has a shop can be moved once the items are on their way
  * or being cleaned, to correct a record that names the wrong shop. In cleaning
@@ -58,6 +58,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         status: true,
         riderId: true,
         partnerId: true,
+        partnerAcceptedAt: true,
         serviceType: true,
         pickupOption: true,
         declinedPartnerIds: true,
@@ -69,7 +70,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     // Pre-check for clearer errors; the transaction re-guards atomically.
-    if (order.partnerId === partnerId || (order.partnerId && order.status === 'PAID_UNASSIGNED')) {
+    // Once a drop-off shop accepts, the customer has been told to go there.
+    const customerSentToShop = order.status === 'PAID_UNASSIGNED' && !!order.partnerAcceptedAt;
+    if (order.partnerId === partnerId || customerSentToShop) {
       return NextResponse.json(
         { error: 'This order is already routed to a partner' },
         { status: 409 }
@@ -103,6 +106,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           ...(dropoff || inCleaning ? {} : { riderId: { not: null } }),
           paymentStatus: 'PAID',
           status: order.status,
+          ...(order.status === 'PAID_UNASSIGNED' ? { partnerAcceptedAt: null } : {}),
         },
         data: {
           partnerId,

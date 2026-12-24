@@ -18,6 +18,7 @@ type Order = {
   paymentStatus: string;
   totalAmount: number;
   createdAt: string;
+  partnerAcceptedAt?: string | null;
   scheduledDate?: string | null;
   scheduledTime?: string | null;
   pickupAddress?: string | null;
@@ -116,11 +117,11 @@ function BookedFor({ order }: { order: Order }) {
   );
 }
 
-// A shop can be chosen while an order waits for one, and changed once the items
+// A shop can be chosen until one accepts the order, and changed once the items
 // have been collected, in case the record names a shop that does not have them.
 function canRouteToPartner(order: Order) {
   if (['PICKED_UP', 'IN_CLEANING'].includes(order.status)) return true;
-  return isDropoff(order) && order.status === 'PAID_UNASSIGNED' && !order.partner;
+  return isDropoff(order) && order.status === 'PAID_UNASSIGNED' && !order.partnerAcceptedAt;
 }
 
 export default function AdminOrdersPage() {

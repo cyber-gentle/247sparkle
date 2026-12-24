@@ -27,12 +27,14 @@ const COPY: Record<AdminAttentionReason, { subject: string; body: string; action
   NO_PARTNER_AVAILABLE: {
     subject: 'needs a laundry shop',
     body: 'No approved shop is available to take this order, so it is unassigned.',
-    action: 'Open the order and route it to a shop manually, or bring a shop back to Available.',
+    action:
+      'Open the order and route it to a shop. Shops that missed it are asked again after a few hours, but a shop that declined is not.',
   },
   NO_PARTNER_FOR_DROPOFF: {
     subject: 'needs a shop for drop-off',
     body: 'The customer has paid and will drop their items at a shop, but no approved shop is available to take this order, so they cannot be told where to go.',
-    action: 'Open the order and route it to a shop, or bring a shop back to Available.',
+    action:
+      'Open the order and route it to a shop. Shops that missed it are asked again after a few hours, but a shop that declined is not.',
   },
   NO_RIDER_FOR_PICKUP: {
     subject: 'needs a rider for pickup',

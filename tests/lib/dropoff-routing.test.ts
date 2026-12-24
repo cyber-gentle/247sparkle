@@ -4,7 +4,7 @@ const db = vi.hoisted(() => ({
   order: { findUnique: vi.fn(), findMany: vi.fn() },
   auditLog: { create: vi.fn() },
 }));
-const routing = vi.hoisted(() => ({ findNextPartner: vi.fn(), offerOrderToPartner: vi.fn() }));
+const routing = vi.hoisted(() => ({ findPartnerForOrder: vi.fn(), offerOrderToPartner: vi.fn() }));
 const notices = vi.hoisted(() => ({ sendPartnerNewOrderNotice: vi.fn() }));
 const alerts = vi.hoisted(() => ({ raiseAdminAttention: vi.fn() }));
 
@@ -14,7 +14,7 @@ vi.mock('@/lib/partner-routing', () => routing);
 vi.mock('@/lib/partner-order-notifications', () => notices);
 vi.mock('@/lib/admin-alerts', () => alerts);
 
-import { isDropoffOrder, routeDropoffOrder, sweepUnroutedDropoffs } from '@/lib/dropoff';
+import { isDropoffOrder, routeOrderToShop, sweepOrdersWithoutShop } from '@/lib/dropoff';
 
 const paidDropoff = {
   status: 'PAID_UNASSIGNED',
@@ -43,43 +43,49 @@ describe('isDropoffOrder', () => {
   });
 });
 
-describe('routeDropoffOrder', () => {
+describe('routeOrderToShop', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db.order.findUnique.mockResolvedValue(paidDropoff);
     db.auditLog.create.mockResolvedValue({});
-    routing.findNextPartner.mockResolvedValue({ id: 'partner-1', businessName: 'Sparkle Wash' });
+    routing.findPartnerForOrder.mockResolvedValue({
+      id: 'partner-1',
+      businessName: 'Sparkle Wash',
+    });
     routing.offerOrderToPartner.mockResolvedValue(true);
     notices.sendPartnerNewOrderNotice.mockResolvedValue(true);
   });
 
   it('offers a paid drop-off order to the least-busy available shop and tells the shop', async () => {
-    expect(await routeDropoffOrder('order-1')).toBe(true);
+    expect(await routeOrderToShop('order-1')).toBe(true);
 
-    expect(routing.findNextPartner).toHaveBeenCalledWith({ excludeIds: [] });
-    expect(routing.offerOrderToPartner).toHaveBeenCalledWith({
-      orderId: 'order-1',
-      partnerId: 'partner-1',
-    });
-    expect(notices.sendPartnerNewOrderNotice).toHaveBeenCalledWith('order-1');
+    expect(routing.findPartnerForOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ orderId: 'order-1', declinedPartnerIds: [] })
+    );
+    expect(routing.offerOrderToPartner).toHaveBeenCalledWith(
+      expect.objectContaining({ orderId: 'order-1', partnerId: 'partner-1' })
+    );
+    expect(notices.sendPartnerNewOrderNotice).toHaveBeenCalledWith('order-1', expect.any(Date));
     expect(db.auditLog.create.mock.calls[0][0].data).toMatchObject({
       action: 'PARTNER_AUTO_ASSIGNED',
       entityId: 'order-1',
     });
   });
 
-  it('never offers it back to a shop that already declined', async () => {
+  it('says which shops have already had it', async () => {
     db.order.findUnique.mockResolvedValue({ ...paidDropoff, declinedPartnerIds: ['partner-9'] });
 
-    await routeDropoffOrder('order-1');
+    await routeOrderToShop('order-1');
 
-    expect(routing.findNextPartner).toHaveBeenCalledWith({ excludeIds: ['partner-9'] });
+    expect(routing.findPartnerForOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ declinedPartnerIds: ['partner-9'] })
+    );
   });
 
   it('tells the admins once when no shop is available', async () => {
-    routing.findNextPartner.mockResolvedValue(null);
+    routing.findPartnerForOrder.mockResolvedValue(null);
 
-    expect(await routeDropoffOrder('order-1')).toBe(false);
+    expect(await routeOrderToShop('order-1')).toBe(false);
 
     expect(alerts.raiseAdminAttention).toHaveBeenCalledWith('order-1', 'NO_PARTNER_FOR_DROPOFF');
     expect(routing.offerOrderToPartner).not.toHaveBeenCalled();
@@ -88,32 +94,33 @@ describe('routeDropoffOrder', () => {
   it('does nothing when the offer lost a race', async () => {
     routing.offerOrderToPartner.mockResolvedValue(false);
 
-    expect(await routeDropoffOrder('order-1')).toBe(false);
+    expect(await routeOrderToShop('order-1')).toBe(false);
     expect(notices.sendPartnerNewOrderNotice).not.toHaveBeenCalled();
     expect(alerts.raiseAdminAttention).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['is not a drop-off', { pickupOption: 'HOME_PICKUP' }],
+    ['is a home pickup no rider has yet', { pickupOption: 'HOME_PICKUP' }],
+    ['is not laundry', { serviceType: 'FUMIGATION', pickupOption: 'ON_SITE' }],
     ['is unpaid', { paymentStatus: 'PENDING' }],
     ['has moved on', { status: 'IN_CLEANING' }],
     ['already has a shop', { partnerId: 'partner-2' }],
   ])('leaves an order alone that %s', async (_label, patch) => {
     db.order.findUnique.mockResolvedValue({ ...paidDropoff, ...patch });
 
-    expect(await routeDropoffOrder('order-1')).toBe(false);
-    expect(routing.findNextPartner).not.toHaveBeenCalled();
+    expect(await routeOrderToShop('order-1')).toBe(false);
+    expect(routing.findPartnerForOrder).not.toHaveBeenCalled();
     expect(alerts.raiseAdminAttention).not.toHaveBeenCalled();
   });
 
   it('leaves an order that does not exist alone', async () => {
     db.order.findUnique.mockResolvedValue(null);
 
-    expect(await routeDropoffOrder('missing')).toBe(false);
+    expect(await routeOrderToShop('missing')).toBe(false);
   });
 });
 
-describe('sweepUnroutedDropoffs', () => {
+describe('sweepOrdersWithoutShop', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db.auditLog.create.mockResolvedValue({});
@@ -121,28 +128,27 @@ describe('sweepUnroutedDropoffs', () => {
     notices.sendPartnerNewOrderNotice.mockResolvedValue(true);
   });
 
-  it('looks only at paid, unrouted drop-off laundry', async () => {
+  it('looks only at paid laundry that is waiting for a shop', async () => {
     db.order.findMany.mockResolvedValue([]);
 
-    await sweepUnroutedDropoffs();
+    await sweepOrdersWithoutShop();
 
     expect(db.order.findMany.mock.calls[0][0].where).toEqual({
-      status: 'PAID_UNASSIGNED',
       serviceType: 'LAUNDRY',
-      pickupOption: 'PARTNER_DROPOFF',
       paymentStatus: 'PAID',
       partnerId: null,
+      OR: [{ status: 'PAID_UNASSIGNED', pickupOption: 'PARTNER_DROPOFF' }, { status: 'PICKED_UP' }],
     });
   });
 
   it('counts what it routed and what is still waiting', async () => {
     db.order.findMany.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
     db.order.findUnique.mockResolvedValue(paidDropoff);
-    routing.findNextPartner
+    routing.findPartnerForOrder
       .mockResolvedValueOnce({ id: 'partner-1', businessName: 'Sparkle Wash' })
       .mockResolvedValueOnce(null);
 
-    expect(await sweepUnroutedDropoffs()).toEqual({ examined: 2, routed: 1, stillWaiting: 1 });
+    expect(await sweepOrdersWithoutShop()).toEqual({ examined: 2, routed: 1, stillWaiting: 1 });
     expect(alerts.raiseAdminAttention).toHaveBeenCalledWith('b', 'NO_PARTNER_FOR_DROPOFF');
   });
 });
