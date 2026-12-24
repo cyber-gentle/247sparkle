@@ -232,9 +232,10 @@ describe('Admin assign-partner', () => {
   it.each([
     ['already with that shop', { partnerId: 'partner-2' }],
     [
-      'a drop-off whose customer may have been told where to go',
+      'a drop-off whose customer has been told where to go',
       {
         partnerId: 'partner-1',
+        partnerAcceptedAt: new Date(),
         status: 'PAID_UNASSIGNED',
         serviceType: 'LAUNDRY',
         pickupOption: 'PARTNER_DROPOFF',

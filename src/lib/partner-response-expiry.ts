@@ -147,7 +147,8 @@ export async function expirePartnerResponses(now: Date = new Date()): Promise<Ex
         }),
       },
     });
-    void raiseAdminAttention(
+    // Awaited so the sweep that runs next sees it and does not send it twice.
+    await raiseAdminAttention(
       order.id,
       isDropoffOrder(order) ? 'NO_PARTNER_FOR_DROPOFF' : 'NO_PARTNER_AVAILABLE'
     );

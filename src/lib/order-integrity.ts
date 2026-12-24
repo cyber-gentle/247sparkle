@@ -15,7 +15,7 @@ import { logger } from '@/lib/logger';
 import { findNextPartner, offerOrderToPartner } from '@/lib/partner-routing';
 import { sendPartnerNewOrderNotice } from '@/lib/partner-order-notifications';
 import { raiseAdminAttention } from '@/lib/admin-alerts';
-import { isDropoffOrder, routeDropoffOrder } from '@/lib/dropoff';
+import { isDropoffOrder, routeOrderToShop } from '@/lib/dropoff';
 
 type DatabaseTransaction = Prisma.TransactionClient;
 
@@ -129,7 +129,7 @@ export async function confirmOrderPayment(
     // wait for. Routing is best effort here (the sweep retries), so a failure
     // can never turn a payment that went through into an error.
     if (!outcome.alreadyProcessed && outcome.order && isDropoffOrder(outcome.order)) {
-      await routeDropoffOrder(order.id).catch((error) =>
+      await routeOrderToShop(order.id).catch((error) =>
         logger.warn('dropoff_routing_failed', {
           orderId: order.id,
           error: error instanceof Error ? error.message : 'unknown',

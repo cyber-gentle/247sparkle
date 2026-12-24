@@ -4,14 +4,14 @@ const database = vi.hoisted(() => ({
   $transaction: vi.fn(),
   order: { findUnique: vi.fn() },
 }));
-const dropoff = vi.hoisted(() => ({ routeDropoffOrder: vi.fn() }));
+const dropoff = vi.hoisted(() => ({ routeOrderToShop: vi.fn() }));
 const alerts = vi.hoisted(() => ({ raiseAdminAttention: vi.fn() }));
 
 vi.mock('@/lib/db', () => ({ default: database }));
 vi.mock('@/lib/admin-alerts', () => alerts);
 vi.mock('@/lib/dropoff', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/dropoff')>()),
-  routeDropoffOrder: dropoff.routeDropoffOrder,
+  routeOrderToShop: dropoff.routeOrderToShop,
 }));
 
 import {
@@ -57,7 +57,7 @@ function transaction(order: Record<string, unknown>, { updateCount = 1 } = {}) {
 describe('Drop-off orders in the order state machine', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    dropoff.routeDropoffOrder.mockResolvedValue(true);
+    dropoff.routeOrderToShop.mockResolvedValue(true);
   });
 
   it('lets the shop receive a paid drop-off straight into cleaning, with no rider', async () => {
@@ -194,7 +194,7 @@ describe('Riders and drop-off orders', () => {
 describe('Payment of a drop-off order', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    dropoff.routeDropoffOrder.mockResolvedValue(true);
+    dropoff.routeOrderToShop.mockResolvedValue(true);
   });
 
   function payment(order: Record<string, unknown>) {
@@ -226,7 +226,7 @@ describe('Payment of a drop-off order', () => {
     const result = await confirmOrderPayment({ id: 'order-1', totalKobo: 5000 }, input);
 
     expect(result).toMatchObject({ ok: true, alreadyProcessed: false });
-    expect(dropoff.routeDropoffOrder).toHaveBeenCalledWith('order-1');
+    expect(dropoff.routeOrderToShop).toHaveBeenCalledWith('order-1');
   });
 
   it('is not routed for a replayed payment event', async () => {
@@ -240,7 +240,7 @@ describe('Payment of a drop-off order', () => {
 
     await confirmOrderPayment({ id: 'order-1', totalKobo: 5000 }, input);
 
-    expect(dropoff.routeDropoffOrder).not.toHaveBeenCalled();
+    expect(dropoff.routeOrderToShop).not.toHaveBeenCalled();
   });
 
   it('leaves a home-pickup order for riders, as before', async () => {
@@ -248,12 +248,12 @@ describe('Payment of a drop-off order', () => {
 
     await confirmOrderPayment({ id: 'order-1', totalKobo: 5000 }, input);
 
-    expect(dropoff.routeDropoffOrder).not.toHaveBeenCalled();
+    expect(dropoff.routeOrderToShop).not.toHaveBeenCalled();
   });
 
   it('still confirms the payment when routing throws', async () => {
     payment(DROPOFF);
-    dropoff.routeDropoffOrder.mockRejectedValue(new Error('boom'));
+    dropoff.routeOrderToShop.mockRejectedValue(new Error('boom'));
 
     const result = await confirmOrderPayment({ id: 'order-1', totalKobo: 5000 }, input);
 

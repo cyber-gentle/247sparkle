@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { expirePartnerResponses } from '@/lib/partner-response-expiry';
 import { expireRiderOffers, sweepReturnDeliveries } from '@/lib/rider-routing';
-import { sweepUnroutedDropoffs } from '@/lib/dropoff';
+import { sweepOrdersWithoutShop } from '@/lib/dropoff';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -40,15 +40,15 @@ export async function POST(request: NextRequest) {
     // A rider who was offered a job and let the window pass loses it to the
     // next rider; do that first so the return sweep sees the freed orders.
     const riderOffers = await expireRiderOffers(ranAt);
-    // A paid drop-off order no shop holds (none was free, or routing failed at
-    // payment) is offered again here.
-    const dropoffs = await sweepUnroutedDropoffs();
+    // An order waiting for a shop (none was free, or all of them missed it) is
+    // offered again here.
+    const waitingForShop = await sweepOrdersWithoutShop(ranAt);
     const returnDeliveries = await sweepReturnDeliveries();
     return NextResponse.json({
       ranAt: ranAt.toISOString(),
       ...result,
       riderOffers,
-      dropoffs,
+      waitingForShop,
       returnDeliveries,
     });
   } catch (error) {
