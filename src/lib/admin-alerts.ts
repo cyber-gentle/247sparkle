@@ -15,7 +15,11 @@ import { formatOrderNumber } from '@/lib/order-utils';
  * that retries every ten minutes cannot send the same email again and again.
  */
 export type AdminAttentionReason =
-  'NO_PARTNER_AVAILABLE' | 'NO_PARTNER_FOR_DROPOFF' | 'NO_RIDER_FOR_RETURN' | 'NO_RIDER_FOR_PICKUP';
+  | 'NO_PARTNER_AVAILABLE'
+  | 'NO_PARTNER_FOR_DROPOFF'
+  | 'NO_RIDER_FOR_RETURN'
+  | 'NO_RIDER_FOR_PICKUP'
+  | 'DUPLICATE_PAYMENT';
 
 const ALERT_ACTION = 'ADMIN_ATTENTION_ALERT';
 
@@ -34,6 +38,11 @@ const COPY: Record<AdminAttentionReason, { subject: string; body: string; action
     subject: 'needs a rider for pickup',
     body: 'Every rider on duty has declined or not answered this pickup, so it is back in the open jobs list with nobody assigned.',
     action: 'Open the order and assign a rider, or contact riders to take it from the open list.',
+  },
+  DUPLICATE_PAYMENT: {
+    subject: 'was paid for twice',
+    body: 'A second successful payment arrived for an order that was already paid.',
+    action: 'Find both payments in the Paystack dashboard and refund the extra one.',
   },
   NO_RIDER_FOR_RETURN: {
     subject: 'needs a rider for delivery',

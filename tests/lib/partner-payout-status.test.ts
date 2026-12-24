@@ -55,6 +55,16 @@ describe('partnerPayoutDueKobo', () => {
     expect(partnerPayoutDueKobo(order('COMPLETED'))).toBeNull();
   });
 
+  it('leaves an order in a payout batch to that batch', () => {
+    expect(
+      partnerPayoutDueKobo(
+        order('COMPLETED', [
+          { partnerId: 'p-1', amountKobo: 455000, status: 'PENDING', batchId: 'batch-1' },
+        ])
+      )
+    ).toBeNull();
+  });
+
   it('ignores a zero-value ledger row', () => {
     expect(
       partnerPayoutDueKobo(

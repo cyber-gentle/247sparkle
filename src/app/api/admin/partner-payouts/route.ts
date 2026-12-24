@@ -3,7 +3,12 @@ import { z } from 'zod';
 import prisma from '@/lib/db';
 import { requireRole } from '@/lib/api-auth';
 import { RATE_LIMIT_POLICIES, rateLimitRequest } from '@/lib/api-rate-limit';
-import { reconcileOpenBatches, runEndOfDayPayouts } from '@/lib/partner-payouts';
+import {
+  PayoutError,
+  reconcileOpenBatches,
+  runEndOfDayPayouts,
+  sendPartnerBatch,
+} from '@/lib/partner-payouts';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,8 +23,16 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return auth.response;
 
   try {
-    const [batches, outstanding, partners] = await Promise.all([
+    const [unpaidBatches, paidBatches, outstanding, partners] = await Promise.all([
+      // Unpaid batches are listed in full: money still owed must not scroll
+      // off the end of a "most recent" list.
       prisma.partnerPayoutBatch.findMany({
+        where: { status: { not: 'PAID' } },
+        orderBy: { createdAt: 'desc' },
+        include: { partner: { select: { businessName: true } } },
+      }),
+      prisma.partnerPayoutBatch.findMany({
+        where: { status: 'PAID' },
         orderBy: { createdAt: 'desc' },
         take: 30,
         include: { partner: { select: { businessName: true } } },
@@ -49,7 +62,7 @@ export async function GET(request: NextRequest) {
             orderCount: row._count._all,
           }))
           .sort((a, b) => b.amountKobo - a.amountKobo),
-        batches: batches.map((batch) => ({
+        batches: [...unpaidBatches, ...paidBatches].map((batch) => ({
           id: batch.id,
           partnerId: batch.partnerId,
           businessName: batch.partner.businessName,
@@ -69,17 +82,21 @@ export async function GET(request: NextRequest) {
   }
 }
 
-const runSchema = z.object({
-  action: z.enum(['RUN_NOW', 'RECONCILE']),
-  day: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .optional(),
-});
+const runSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('RUN_NOW'),
+    day: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+  }),
+  z.object({ action: z.literal('RECONCILE') }),
+  z.object({ action: z.literal('RETRY_BATCH'), batchId: z.string().min(1) }),
+]);
 
 /**
- * POST /api/admin/partner-payouts - pay today's completed orders now, or
- * reconcile batches still waiting on Paystack. Runs are idempotent.
+ * POST /api/admin/partner-payouts - pay today's completed orders now, retry one
+ * unpaid batch, or reconcile batches still waiting on Paystack. All idempotent.
  */
 export async function POST(request: NextRequest) {
   const limited = await rateLimitRequest(request, 'admin-mutation', RATE_LIMIT_POLICIES.mutation);
@@ -89,15 +106,20 @@ export async function POST(request: NextRequest) {
   if (!auth.ok) return auth.response;
 
   try {
-    const { action, day } = runSchema.parse(await request.json());
+    const input = runSchema.parse(await request.json());
 
-    if (action === 'RECONCILE') {
+    if (input.action === 'RETRY_BATCH') {
+      const { state } = await sendPartnerBatch(input.batchId, auth.session.userId);
+      return NextResponse.json({ state }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    if (input.action === 'RECONCILE') {
       // An admin nudging a stuck batch is releasing money; record them.
       const reconciled = await reconcileOpenBatches(auth.session.userId);
       return NextResponse.json({ reconciled }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
-    const runDate = day ? new Date(`${day}T12:00:00Z`) : new Date();
+    const runDate = input.day ? new Date(`${input.day}T12:00:00Z`) : new Date();
     const { batchDate, result } = await runEndOfDayPayouts(runDate, auth.session.userId);
     return NextResponse.json(
       { batchDate: batchDate.toISOString().slice(0, 10), ...result },
@@ -106,6 +128,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+    }
+    if (error instanceof PayoutError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
     }
     console.error('Admin payout run error:', error);
     return NextResponse.json({ error: 'Payout run failed' }, { status: 500 });

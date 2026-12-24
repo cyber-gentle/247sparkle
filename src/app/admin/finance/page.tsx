@@ -111,6 +111,39 @@ export default function AdminFinancePage() {
     }
   }
 
+  async function retryBatch(batch: Batch) {
+    if (
+      !window.confirm(
+        `Retry paying ${batch.businessName} ₦${(batch.amountKobo / 100).toLocaleString()} by Paystack transfer? Paystack is checked first, so a transfer that already went through is not sent again.`
+      )
+    ) {
+      return;
+    }
+    setRunningPayouts(true);
+    try {
+      const res = await fetch('/api/admin/partner-payouts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'RETRY_BATCH', batchId: batch.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error ?? 'Retry failed');
+      } else {
+        toast.success(
+          data.state === 'processing'
+            ? 'Transfer sent — awaiting Paystack confirmation'
+            : 'Partner paid'
+        );
+      }
+      loadPayouts();
+    } catch {
+      toast.error('Retry failed');
+    } finally {
+      setRunningPayouts(false);
+    }
+  }
+
   async function reconcilePayouts() {
     setRunningPayouts(true);
     try {
@@ -376,6 +409,16 @@ export default function AdminFinancePage() {
                                 )}
                                 {batch.status}
                               </span>
+                              {(batch.status === 'FAILED' || batch.status === 'PENDING') && (
+                                <button
+                                  type="button"
+                                  onClick={() => retryBatch(batch)}
+                                  disabled={runningPayouts}
+                                  className="ml-2 text-xs font-bold text-[#1A0A5E] underline disabled:opacity-50"
+                                >
+                                  Retry
+                                </button>
+                              )}
                             </div>
                           </li>
                         ))}

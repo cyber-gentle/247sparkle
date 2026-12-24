@@ -3,7 +3,13 @@ import { partnerPayoutFromOrder } from '@/lib/commission-rates';
 
 const db = vi.hoisted(() => ({
   order: { findUnique: vi.fn() },
-  commission: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+  commission: {
+    findUnique: vi.fn(),
+    findFirst: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    updateMany: vi.fn(),
+  },
   auditLog: { create: vi.fn() },
 }));
 const paystack = vi.hoisted(() => ({
@@ -77,6 +83,7 @@ describe('partner payout ledger', () => {
     });
     db.commission.findUnique.mockReset();
     db.commission.update.mockReset();
+    db.commission.updateMany.mockReset().mockResolvedValue({ count: 1 });
     db.commission.update.mockImplementation(async ({ data }) => payoutRecord(data));
     db.auditLog.create.mockResolvedValue({});
   });
@@ -216,7 +223,8 @@ describe('partner payout ledger', () => {
       await expect(initiatePartnerPayout('order-1', 'admin-1')).rejects.toMatchObject({
         status: 502,
       });
-      const last = db.commission.update.mock.calls.at(-1)![0];
+      const last = db.commission.updateMany.mock.calls.at(-1)![0];
+      expect(last.data).not.toHaveProperty('payoutReference');
       expect(last.data.payoutFailureReason).toContain('Insufficient balance');
       expect(last.data).not.toHaveProperty('status', 'PAID');
     });

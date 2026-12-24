@@ -73,6 +73,7 @@ export async function confirmOrderPayment(
       if (existingEvent) {
         return {
           alreadyProcessed: true,
+          duplicatePayment: false,
           order: await tx.order.findUnique({
             where: { id: order.id },
             include: { items: true, customer: true },
@@ -89,18 +90,25 @@ export async function confirmOrderPayment(
         },
       });
 
-      await tx.order.updateMany({
+      const settled = await tx.order.updateMany({
         where: { id: order.id, paymentStatus: { not: 'PAID' } },
         data: {
           paymentStatus: 'PAID',
+          // The attempt that was actually paid, which after a retry may not be
+          // the latest one. Refunds are made against this reference.
+          paystackReference: input.reference,
           status: 'PAID_UNASSIGNED',
           paymentConfirmedAt: new Date(),
         },
       });
 
+      // A new payment for an order that was already paid: the customer has been
+      // charged twice and is owed one of them back.
+      const duplicatePayment = settled.count === 0;
+
       await tx.auditLog.create({
         data: {
-          action: 'PAYMENT_CONFIRMED',
+          action: duplicatePayment ? 'DUPLICATE_PAYMENT_RECEIVED' : 'PAYMENT_CONFIRMED',
           entityType: 'ORDER',
           entityId: order.id,
           changes: JSON.stringify({ reference: input.reference, amountKobo: input.amountKobo }),
@@ -108,7 +116,8 @@ export async function confirmOrderPayment(
       });
 
       return {
-        alreadyProcessed: false,
+        alreadyProcessed: duplicatePayment,
+        duplicatePayment,
         order: await tx.order.findUnique({
           where: { id: order.id },
           include: { items: true, customer: true },
@@ -128,7 +137,11 @@ export async function confirmOrderPayment(
       );
     }
 
-    return { ok: true, ...outcome };
+    if (outcome.duplicatePayment) {
+      void raiseAdminAttention(order.id, 'DUPLICATE_PAYMENT');
+    }
+
+    return { ok: true, alreadyProcessed: outcome.alreadyProcessed, order: outcome.order };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       const existingOrder = await prisma.order.findUnique({

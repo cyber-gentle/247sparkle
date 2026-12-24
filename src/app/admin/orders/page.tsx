@@ -27,6 +27,7 @@ type Order = {
     amountKobo: number;
     status: string;
     paidAt: string | null;
+    batchId?: string | null;
   }[];
   items: { id: string }[];
 };

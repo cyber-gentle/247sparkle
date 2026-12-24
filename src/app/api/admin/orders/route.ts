@@ -39,7 +39,13 @@ export async function GET(request: NextRequest) {
           // a Paystack transfer has settled it. Drives the admin Pay button.
           commissions: {
             where: { partnerId: { not: null } },
-            select: { partnerId: true, amountKobo: true, status: true, paidAt: true },
+            select: {
+              partnerId: true,
+              amountKobo: true,
+              status: true,
+              paidAt: true,
+              batchId: true,
+            },
           },
           certificate: true,
         },

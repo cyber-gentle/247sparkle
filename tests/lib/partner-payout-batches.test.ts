@@ -69,9 +69,21 @@ function batch(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** Every guarded write succeeds, and there is nothing left over from before. */
+function useDefaultMocks() {
+  db.commission.findMany.mockReset().mockResolvedValue([]);
+  db.commission.updateMany
+    .mockReset()
+    .mockImplementation(async ({ where }) => ({ count: where.id?.in?.length ?? 1 }));
+  db.partnerPayoutBatch.findMany.mockReset().mockResolvedValue([]);
+  db.partnerPayoutBatch.updateMany.mockReset().mockResolvedValue({ count: 1 });
+  db.$transaction.mockReset().mockImplementation(async (fn: (tx: typeof db) => unknown) => fn(db));
+}
+
 describe('end-of-day partner payout batches', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useDefaultMocks();
     db.auditLog.create.mockResolvedValue({});
     paystack.createTransferRecipient.mockResolvedValue({
       status: true,
@@ -96,7 +108,12 @@ describe('end-of-day partner payout batches', () => {
     expect(result?.amountKobo).toBe(765_000);
     expect(result?.orderCount).toBe(2);
     expect(db.commission.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['c1', 'c2'] } },
+      where: {
+        id: { in: ['c1', 'c2'] },
+        status: 'PENDING',
+        batchId: null,
+        payoutReference: null,
+      },
       data: { batchId: 'batch-1' },
     });
   });
@@ -211,12 +228,14 @@ describe('end-of-day partner payout batches', () => {
 
     expect(tx.commission.updateMany).toHaveBeenCalledWith({
       where: { batchId: 'batch-1' },
-      data: expect.objectContaining({ status: 'PAID', payoutReference: 'ref' }),
+      data: expect.objectContaining({ status: 'PAID' }),
     });
+    // Unique per order: writing the shared reference here breaks the database.
+    expect(tx.commission.updateMany.mock.calls[0][0].data).not.toHaveProperty('payoutReference');
   });
 
   it('creates a batch per partner and keeps going when one fails', async () => {
-    db.commission.findMany.mockResolvedValue([
+    db.commission.findMany.mockResolvedValueOnce([
       { partnerId: 'partner-1' },
       { partnerId: 'partner-2' },
     ]);
@@ -364,6 +383,8 @@ describe('end-of-day partner payout batches', () => {
 });
 
 describe('the payout window covers every day up to the run date', () => {
+  beforeEach(useDefaultMocks);
+
   it('has no lower bound, so earlier days stay in range', async () => {
     db.partnerPayoutBatch.findUnique.mockResolvedValue(null);
     db.commission.findMany.mockResolvedValue([{ id: 'c1', amountKobo: 1000 }]);
@@ -380,9 +401,11 @@ describe('the payout window covers every day up to the run date', () => {
   });
 
   it('selects a partner whose only work is from an earlier day', async () => {
-    db.commission.findMany.mockResolvedValueOnce([{ partnerId: 'partner-1' }]);
-    db.partnerPayoutBatch.findUnique.mockResolvedValue(null);
-    db.commission.findMany.mockResolvedValueOnce([{ id: 'c1', amountKobo: 1000 }]);
+    db.commission.findMany
+      .mockResolvedValueOnce([{ partnerId: 'partner-1' }])
+      .mockResolvedValueOnce([]) // no single-order transfers left over
+      .mockResolvedValueOnce([{ id: 'c1', amountKobo: 1000 }]);
+    db.partnerPayoutBatch.findUnique.mockResolvedValueOnce(null).mockResolvedValue(batch());
     db.partnerPayoutBatch.create.mockImplementation(async ({ data }) => batch(data));
     db.partnerPayoutBatch.update.mockResolvedValue(batch({ status: 'PROCESSING' }));
     paystack.createTransferRecipient.mockResolvedValue({
