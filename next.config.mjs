@@ -4,14 +4,13 @@ import { imageHosts } from './image-hosts.config.mjs';
 const nextConfig = {
   distDir: process.env.DIST_DIR || '.next',
   poweredByHeader: false,
+  // A standalone project: never treat a parent folder as a shared workspace.
+  turbopack: { root: import.meta.dirname },
   // PDFKit loads bundled font data from disk; keep it in Node rather than
-  // rewriting its file URLs through the server webpack bundle.
+  // rewriting its file URLs through the server bundle.
   serverExternalPackages: ['pdfkit'],
-  eslint: {
-    // Lint failures are dominated by prettier formatting noise; type safety is
-    // enforced via `tsc --noEmit` (type-check script) and the build itself.
-    ignoreDuringBuilds: true,
-  },
+  // Keep `next dev` from writing an AGENTS.md file into the repository.
+  agentRules: false,
   images: {
     remotePatterns: imageHosts,
     qualities: [85],

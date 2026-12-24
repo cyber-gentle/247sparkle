@@ -15,7 +15,7 @@ export async function GET(
 ) {
   const auth = await requireRole(request, ['CUSTOMER', 'ADMIN']);
   if (!auth.ok) {
-    // Fallback: Check middleware-injected x-user-id header
+    // Fallback: Check proxy-injected x-user-id header
     const headerUserId = request.headers.get('x-user-id');
     const headerRole = request.headers.get('x-user-role');
     if (!headerUserId || (headerRole !== 'CUSTOMER' && headerRole !== 'ADMIN')) {

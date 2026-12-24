@@ -63,7 +63,7 @@ const publicRoutes = [
 const logoutPath = '/api/auth/logout';
 
 // API paths whose primary action is public. These are allowed through without a
-// token, but the middleware STILL verifies any token that is present and sets
+// token, but the proxy STILL verifies any token that is present and sets
 // the x-user-* headers — so admin-gated verbs on the same path (e.g. GET
 // /api/quotations) can enforce role checks inside the route handler.
 const publicApiRoutes = [
@@ -113,7 +113,7 @@ const isProtectedPage = (pathname: string) =>
 const requiresSession = (pathname: string, isApiRoute: boolean) =>
   !isPublicPath(pathname) && (isApiRoute || isProtectedPage(pathname));
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isApiRoute = pathname.startsWith('/api/');
 

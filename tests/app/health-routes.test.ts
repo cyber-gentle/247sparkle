@@ -13,7 +13,7 @@ vi.mock('@/lib/logger', () => ({ logger }));
 
 import { GET as healthCheck } from '@/app/api/health/route';
 import { GET as readinessCheck } from '@/app/api/readiness/route';
-import { middleware } from '@/middleware';
+import { proxy } from '@/proxy';
 
 describe('operations health endpoints', () => {
   beforeEach(() => {
@@ -64,10 +64,10 @@ describe('operations health endpoints', () => {
     expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it('allows anonymous health and readiness probes through middleware', async () => {
+  it('allows anonymous health and readiness probes through the proxy', async () => {
     const [healthResponse, readinessResponse] = await Promise.all([
-      middleware(new NextRequest('http://localhost:4028/api/health')),
-      middleware(new NextRequest('http://localhost:4028/api/readiness')),
+      proxy(new NextRequest('http://localhost:4028/api/health')),
+      proxy(new NextRequest('http://localhost:4028/api/readiness')),
     ]);
 
     expect(healthResponse.status).toBe(200);
