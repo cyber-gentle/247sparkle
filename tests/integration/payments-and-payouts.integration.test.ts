@@ -54,6 +54,7 @@ import {
   runEndOfDayPayouts,
 } from '@/lib/partner-payouts';
 import { POST as pay } from '@/app/api/orders/[id]/pay/route';
+import { POST as cronPayouts } from '@/app/api/cron/partner-payouts/route';
 import { POST as webhook } from '@/app/api/payment/webhook/route';
 import { authenticatedJsonRequest, createCustomer } from './helpers';
 
@@ -333,6 +334,62 @@ describe('paying partners', () => {
     await runEndOfDayPayouts();
     expect(sentKobo()).toBe(EARNED);
     expect(await paidCount()).toBe(2);
+  });
+
+  describe('the scheduled run', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    async function scheduledRun() {
+      process.env.CRON_SECRET = 'integration-cron-secret';
+      const response = await cronPayouts(
+        new NextRequest('http://localhost:4028/api/cron/partner-payouts', {
+          method: 'POST',
+          headers: { 'x-cron-secret': 'integration-cron-secret' },
+        })
+      );
+      expect(response.status).toBe(200);
+      return response.json();
+    }
+    const completedDaysAgo = (days: number) =>
+      prisma.$executeRaw`UPDATE orders SET "updatedAt" = ${new Date(Date.now() - days * DAY_MS)}`;
+
+    it('pays yesterday’s orders once, however often it is called', async () => {
+      await partnerWithOrders(2);
+      await completedDaysAgo(1);
+      expect(await scheduledRun()).toMatchObject({
+        batchDate: new Date(Date.now() - DAY_MS).toISOString().slice(0, 10),
+        paid: 1,
+      });
+      expect(await scheduledRun()).toMatchObject({ paid: 0, failed: 0 });
+      expect(sentKobo()).toBe(2 * EARNED);
+    });
+
+    it('waits for the day to finish before paying it', async () => {
+      await partnerWithOrders(1);
+      await scheduledRun();
+      expect(paystack.transfers.size).toBe(0);
+    });
+
+    it('catches up after days without a run', async () => {
+      await partnerWithOrders(2);
+      await completedDaysAgo(4);
+      await scheduledRun();
+      expect(await paidCount()).toBe(2);
+    });
+
+    it('retries a failed payout once a day, not on every call', async () => {
+      await partnerWithOrders(1);
+      await completedDaysAgo(1);
+      paystack.nextTransfer = 'refuse';
+      expect(await scheduledRun()).toMatchObject({ failed: 1 });
+      paystack.nextTransfer = 'success';
+      expect(await scheduledRun()).toMatchObject({ retried: 0, failed: 0 });
+      expect(await paidCount()).toBe(0);
+
+      await prisma.$executeRaw`UPDATE partner_payout_batches SET "updatedAt" = ${new Date(Date.now() - DAY_MS)}`;
+      expect(await scheduledRun()).toMatchObject({ retried: 1, paid: 1 });
+      expect(sentKobo()).toBe(EARNED);
+    });
   });
 
   it('never pays more than is owed when everything runs at once', async () => {

@@ -695,8 +695,17 @@ export async function settlePartnerBatch(
  * End-of-day run: pick up payouts an earlier run could not finish, then build
  * and send a batch for every partner with unpaid completed orders. Failures are
  * recorded per payout and never stop the others.
+ *
+ * `retryOncePerDay` is for the scheduler, which calls this many times a day: a
+ * payout already attempted today waits until tomorrow, so a shop with, say, a
+ * closed bank account gets one failure email a day rather than one per run. An
+ * admin pressing the button retries everything at once.
  */
-export async function runEndOfDayPayouts(day = new Date(), actorUserId?: string | null) {
+export async function runEndOfDayPayouts(
+  day = new Date(),
+  actorUserId?: string | null,
+  { retryOncePerDay = false }: { retryOncePerDay?: boolean } = {}
+) {
   const batchDate = businessDay(day);
 
   // Every unpaid completed order whose completion date is on or before the
@@ -740,7 +749,7 @@ export async function runEndOfDayPayouts(day = new Date(), actorUserId?: string 
   // so unless they are retried here nothing would ever pay them.
   const unfinishedBatches = await prisma.partnerPayoutBatch.findMany({
     where: { status: { not: 'PAID' } },
-    select: { id: true },
+    select: { id: true, updatedAt: true },
   });
   const unfinishedSingles = await prisma.commission.findMany({
     where: {
@@ -749,18 +758,22 @@ export async function runEndOfDayPayouts(day = new Date(), actorUserId?: string 
       batchId: null,
       payoutReference: { not: null },
     },
-    select: { orderId: true },
+    select: { orderId: true, updatedAt: true },
   });
-  for (const { id } of unfinishedBatches) {
+  const today = businessDay(new Date());
+  const isDue = (payout: { updatedAt: Date }) => !retryOncePerDay || payout.updatedAt < today;
+
+  for (const { id } of unfinishedBatches.filter(isDue)) {
     result.retried += 1;
     await attempt(`batch ${id}`, () => sendPartnerBatch(id, actorUserId));
   }
-  for (const { orderId } of unfinishedSingles) {
+  for (const { orderId } of unfinishedSingles.filter(isDue)) {
     result.retried += 1;
     await attempt(`order ${orderId}`, () =>
       initiatePartnerPayout(orderId, actorUserId ?? undefined)
     );
   }
+  // Includes batches not due yet: the search for new work must not resend them.
   const alreadyTried = new Set(unfinishedBatches.map((batch) => batch.id));
 
   for (const { partnerId } of partnersWithWork) {
